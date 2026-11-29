@@ -85,6 +85,33 @@ describe('switchRelease', () => {
     expect(service.serving()).toBe(OLD)
   })
 
+  test('a first stop that fails after unloading restores the previous release', async () => {
+    const service = fakeService(OLD, ['/releases/old', '/releases/new'])
+    const stop = service.ports.stop
+    let calls = 0
+    service.ports.stop = async () => {
+      await stop()
+      if (++calls === 1) throw new Error('port still busy')
+    }
+    const result = await switchRelease(service.ports, NEW, OPTIONS)
+    expect(result).toMatchObject({ status: 'rolled_back', reason: 'port still busy' })
+    expect(service.serving()).toBe(OLD)
+  })
+
+  test('a job that never unloads still serves the previous release', async () => {
+    const service = fakeService(OLD, ['/releases/old', '/releases/new'])
+    service.ports.stop = async () => {
+      throw new Error('still loaded')
+    }
+    service.ports.start = async () => {
+      service.state.plist = OLD
+      throw new Error('bootstrap failed')
+    }
+    const result = await switchRelease(service.ports, NEW, OPTIONS)
+    expect(result.status).toBe('rolled_back')
+    expect(service.serving()).toBe(OLD)
+  })
+
   test('says so when the rollback does not serve either', async () => {
     const service = fakeService(OLD, [])
     expect((await switchRelease(service.ports, NEW, OPTIONS)).status).toBe('down')

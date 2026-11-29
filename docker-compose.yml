@@ -7,7 +7,7 @@
 # One always-on service on the Mac mini (docs/DESIGN.md "Shape"). Colima's
 # NAT fabricates ICMP replies inside a container, so only the API + Ookla +
 # built UI live here — the ping collector runs natively (collector/probe.ts,
-# via `make collector-setup`). Run via `make up`; never raw `docker compose`
+# via `make collector-setup`). Run via `make rollback-to-container`; never raw `docker compose`
 # (docker-makefile rule).
 services:
   linewatch:

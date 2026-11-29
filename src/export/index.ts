@@ -1,5 +1,3 @@
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { config } from '../config.js'
 import { db } from '../db/client.js'
 import { Exporter } from './exporter.js'
@@ -13,27 +11,12 @@ const MAX_BACKOFF_TICKS = 8
 /** A long outage of the agent logs on the first failure and then once per this many. */
 const LOG_EVERY_FAILURES = 20
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-
-/** Short git SHA of the running checkout, or `unknown` when git cannot say. */
-function shortSha(): string {
-  try {
-    const out = Bun.spawnSync(['git', '-C', repoRoot, 'rev-parse', '--short', 'HEAD'], {
-      stdout: 'pipe',
-      stderr: 'ignore',
-    })
-    const sha = out.stdout.toString().trim()
-    return out.exitCode === 0 && sha !== '' ? sha : 'unknown'
-  } catch {
-    return 'unknown'
-  }
-}
-
 function exportResource(): Resource {
   return {
     'service.name': 'linewatch-app',
     'service.namespace': 'linewatch',
-    'service.version': shortSha(),
+    // A release is a git export with no repository: the sha comes from its plist.
+    'service.version': config.sha?.slice(0, 7) ?? 'unknown',
     'deployment.environment.name': config.deploymentEnv,
   }
 }

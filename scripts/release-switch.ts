@@ -59,6 +59,8 @@ export function databaseOfPlist(plist: string): string {
   return path
 }
 
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
 async function waitServing(
   ports: ServicePorts,
   target: ServeTarget,
@@ -72,18 +74,20 @@ async function waitServing(
   }
 }
 
-/** Start a plist and wait for it; a start that throws is the same failure as one that never serves. */
+/** Start a plist and wait for it. A start that throws fails unless the target serves anyway. */
 async function startAndWait(
   ports: ServicePorts,
   plist: string,
   options: SwitchOptions,
 ): Promise<string | null> {
+  const target = targetOfPlist(plist)
   try {
     await ports.start(plist)
-    return await waitServing(ports, targetOfPlist(plist), options)
   } catch (err) {
-    return err instanceof Error ? err.message : String(err)
+    // A job that never unloaded refuses a second bootstrap and may still serve this target.
+    return (await ports.probe(target)) === null ? null : message(err)
   }
+  return waitServing(ports, target, options)
 }
 
 export async function switchRelease(
@@ -100,20 +104,21 @@ export async function switchRelease(
   }
 
   const began = ports.now()
-  // A stop that fails leaves the old job as it is: throw, nothing has been switched.
-  await ports.stop()
-  const failure = await startAndWait(ports, nextPlist, options)
+  // A stop can fail after the job is already unloaded, so it never throws past here: the next
+  // release is not started, and the rollback below restores the previous one and says what serves.
+  const stopFailure = await ports.stop().then(() => null, message)
+  const failure = stopFailure ?? (await startAndWait(ports, nextPlist, options))
   if (failure === null) return { status: 'switched', gapMs: ports.now() - began }
 
   ports.log(`the new release does not serve: ${failure}`)
   if (previousPlist === null) {
-    await ports.stop()
+    await ports.stop().catch((err: unknown) => ports.log(message(err)))
     return { status: 'down', reason: `${failure} (nothing was installed before)` }
   }
 
   ports.log(`rolling back to ${targetOfPlist(previousPlist).dir}`)
   // A stop that fails here must not skip the rollback: the start and its probe give the verdict.
-  await ports.stop().catch((err: unknown) => ports.log(String(err)))
+  await ports.stop().catch((err: unknown) => ports.log(message(err)))
   const rollbackFailure = await startAndWait(ports, previousPlist, options)
   if (rollbackFailure !== null) {
     return { status: 'down', reason: `${failure}; the rollback does not serve: ${rollbackFailure}` }

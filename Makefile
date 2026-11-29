@@ -1,4 +1,4 @@
-.PHONY: help env up deploy down guard-deploy logs logs-follow verify collector-setup collector-teardown collector-logs check \
+.PHONY: help env up deploy version down logs logs-follow verify collector-setup collector-teardown collector-logs check \
 	app-stop app-start speedtest-install \
 	heartbeat-setup heartbeat-teardown heartbeat-status heartbeat-logs router-reconnect router-reboot \
 	watchdog-setup watchdog-teardown watchdog-status watchdog-logs watchdog-arm watchdog-disarm \
@@ -28,7 +28,8 @@ PLIST_LABEL   := com.jkrumm.linewatch-collector-agent
 OLD_PLIST_LABEL := com.jkrumm.linewatch-collector
 
 # The app: one native launchd job on 127.0.0.1:7731 (collector/app.ts). Rendered by
-# `make up` from collector/com.jkrumm.linewatch-app.plist.template. It ran in a
+# `make deploy` (scripts/deploy.ts) from the release's own
+# collector/com.jkrumm.linewatch-app.plist.template. It ran in a
 # Colima container until 2026-11-14; docs/storage.md has the move and the rollback.
 APP_LABEL     := com.jkrumm.linewatch-app
 APP_LOG       := $(LOG_DIR)/linewatch-app.log
@@ -77,7 +78,7 @@ VOLUME_RUN = docker compose run --rm --no-deps -T --user 0:0 -v "$(VOLUME):/app/
 # compose refuses to parse docker-compose.yml without ./.env (it is the container's
 # env_file); the volume-side targets carry no secret, so an empty one is enough.
 REQUIRE_VOLUME = @[ -f .env ] || { : > .env; chmod 600 .env; }; docker volume inspect $(VOLUME) >/dev/null 2>&1 || { echo "  ✗ Docker volume '$(VOLUME)' does not exist — nothing to move."; exit 1; }
-REQUIRE_DB = @test -f "$(DB_FILE)" || { echo "  ✗ no database at $(DB_FILE) — the app has not run here yet (make up, or make db-move for the pre-2026-11-14 record)."; exit 1; }
+REQUIRE_DB = @test -f "$(DB_FILE)" || { echo "  ✗ no database at $(DB_FILE) — the app has not run here yet (make deploy, or make db-move for the pre-2026-11-14 record)."; exit 1; }
 
 # The Ookla CLI, pinned in the URL like the Dockerfile's linux build was. The
 # macOS build is one universal binary.
@@ -187,7 +188,7 @@ endef
 help: ## Show targets
 	@awk 'BEGIN{FS=":.*##"; printf "Targets:\n"} /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-env: ## Ensure the bearer token exists (idempotent; `up` does this for you)
+env: ## Ensure the bearer token exists (idempotent; `deploy` does this for you)
 	@mkdir -p "$(TOKEN_DIR)"
 	@if [ ! -f "$(TOKEN_FILE)" ]; then \
 		openssl rand -hex 32 > "$(TOKEN_FILE)"; \
@@ -205,7 +206,7 @@ env: ## Ensure the bearer token exists (idempotent; `up` does this for you)
 		echo "  · no $(ROUTER_PW_FILE) — router poller stays disabled (GET /api/router says so)"; \
 	fi
 
-speedtest-install: ## Install the Ookla CLI to ~/.local/bin (idempotent; `up` does this for you)
+speedtest-install: ## Install the Ookla CLI to ~/.local/bin (idempotent; `deploy` does this for you)
 	@# The speed-test runner shells out to `speedtest`. In the container the
 	@# Dockerfile put it there; natively it has to be on the PATH the plist sets.
 	@# Fetched into a fresh directory, never into the checkout.
@@ -223,42 +224,25 @@ speedtest-install: ## Install the Ookla CLI to ~/.local/bin (idempotent; `up` do
 		|| { echo "  ✗ $(SPEEDTEST_BIN) does not run"; exit 1; }; \
 	echo "  ✓ speedtest installed at $(SPEEDTEST_BIN)"
 
-up: guard-deploy env speedtest-install ## THE deploy: render + (re)start the launchd job, wait for health, prove it runs this checkout. Safe to re-run any time.
-	@# Refuse to start an EMPTY record while the old one is still in the Docker
-	@# volume: the app would migrate a fresh database, the collector's spool would
-	@# fill it, and the history would look lost. `db-move` is the one-time move.
-	@# Fails open (no docker, no volume) so it can never block a healthy host;
-	@# FRESH=1 is the policy override for a deliberately empty start.
+deploy: env speedtest-install ## THE deploy: release origin/master (never this tree), switch the service to it, roll back if it never serves
+	@# Callable from any checkout, a linked worktree included: scripts/deploy.ts
+	@# fetches, exports origin/master into releases/<sha> and points the launchd job
+	@# there. The database stays where it is. Refuses to start an EMPTY record while
+	@# the old one is still in the Docker volume: the app would migrate a fresh
+	@# database, the collector's spool would fill it, and the history would look lost.
+	@# `db-move` is the one-time move. Fails open (no docker, no volume) so it can
+	@# never block a healthy host; FRESH=1 is the policy override for an empty start.
 	@if [ ! -f "$(LIVE_DB)" ] && [ -z "$(FRESH)" ] && docker volume inspect $(LIVE_VOLUME) >/dev/null 2>&1; then \
 		echo "  ✗ no database at $(LIVE_DB), but the $(LIVE_VOLUME) volume still holds the record — run 'make db-move' once. (FRESH=1 starts empty on purpose.)"; exit 1; \
 	fi
-	bun install --frozen-lockfile
-	@mkdir -p "$(DB_DIR)"
-	$(call install_agent,$(APP_LABEL),$(APP_LOG))
-	@printf "  waiting for /health… "
-	@for i in 1 2 3 4 5 6 7 8 9 10; do \
-		if curl -fsS http://127.0.0.1:7731/health >/dev/null 2>&1; then echo "ok"; exit 0; fi; \
-		sleep 2; \
-	done; \
-	echo "TIMED OUT — check: make logs"; exit 1
-	@# Assert, don't nuke. The container proved itself with a baked-in source
-	@# fingerprint; a native job has no image to go stale, so the failure it can
-	@# have is the other one — answering from the wrong tree (a sibling worktree, an
-	@# orphan from an older checkout) or from the wrong database. Ask the kernel
-	@# what the listening process is actually holding.
-	@printf "  verifying the job runs this checkout and the record… "
-	@PID=$$(lsof -nP -iTCP:7731 -sTCP:LISTEN -t 2>/dev/null | head -n 1); \
-	if [ -z "$$PID" ]; then echo "FAILED"; echo "  ✗ nothing is listening on 127.0.0.1:7731"; exit 1; fi; \
-	CWD=$$(lsof -a -p $$PID -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'); \
-	WANT=$$(cd "$(REPO_DIR)" && pwd -P); \
-	if [ "$$CWD" != "$$WANT" ]; then \
-		echo "MISMATCH"; echo "  ✗ the process on :7731 (pid $$PID) runs from '$$CWD', not '$$WANT' — diagnose, do not redeploy past it."; exit 1; \
-	fi; \
-	if ! lsof -p $$PID -Fn 2>/dev/null | grep -qF "$(LIVE_DB)"; then \
-		echo "MISMATCH"; echo "  ✗ pid $$PID does not hold $(LIVE_DB) open — it is serving a different record."; exit 1; \
-	fi; \
-	echo "ok (pid $$PID)"
-	@echo "✓ linewatch up — http://127.0.0.1:7731"
+	@command -v bun >/dev/null 2>&1 || { echo "  ✗ bun not installed — run: brew bundle install"; exit 1; }
+	@mkdir -p "$(DB_DIR)" "$(LOG_DIR)"
+	@lockf -t 600 "$(DB_DIR)/.deploy.lock" bun scripts/deploy.ts
+
+version: ## The commit sha serving :7731 (read-only; non-zero when nothing answers or it is no release)
+	@BODY=$$(curl -fsS --max-time 5 http://127.0.0.1:7731/health) && printf '%s' "$$BODY" | jq -er '.sha // empty'
+
+up: app-start ## Start the installed release again after `make down` (releases nothing; that is `make deploy`)
 
 app-stop: ## (internal) Unload the launchd job; the plist stays, so the next login or `app-start` brings it back
 	@UID_N=$$(id -u); \
@@ -270,7 +254,7 @@ app-stop: ## (internal) Unload the launchd job; the plist stays, so the next log
 	echo "  ✗ something still listens on :7731 after 10 s"; exit 1
 
 app-start: ## (internal) Load the launchd job again after an app-stop and wait for /health
-	@if [ ! -f "$(APP_PLIST)" ]; then echo "  · $(APP_LABEL) is not installed — nothing to start (make up)"; exit 0; fi; \
+	@if [ ! -f "$(APP_PLIST)" ]; then echo "  · $(APP_LABEL) is not installed — nothing to start (make deploy)"; exit 0; fi; \
 	launchctl bootstrap gui/$$(id -u) "$(APP_PLIST)" 2>/dev/null || true; \
 	printf "  waiting for /health… "; \
 	for i in 1 2 3 4 5 6 7 8 9 10; do \
@@ -295,31 +279,7 @@ verify: ## Probe the running stack's health endpoint; exits non-zero if it is no
 	@# mini itself.
 	@curl -fsS http://127.0.0.1:7731/health \
 		&& echo "  ✓ live and healthy — http://127.0.0.1:7731/health" \
-		|| { echo "  ✗ no healthy answer from http://127.0.0.1:7731/health — is the job up? (make up)"; exit 1; }
-
-deploy: ## Report how master ships: `make up` on the mini from an up-to-date master checkout (no CD)
-	@# There is no CD for this repo (only check.yml). The app ships by `make up`
-	@# from an up-to-date master checkout on the mini.
-	@echo "  · no CD — ship with: git checkout master && git pull && make up (on the mini)"
-
-guard-deploy: ## (internal) Refuse to deploy from a non-master checkout, a worktree or with tracked modifications; override with ALLOW_DIRTY_DEPLOY=1
-	@if [ -n "$(ALLOW_DIRTY_DEPLOY)" ]; then \
-		echo "  ! ALLOW_DIRTY_DEPLOY set — skipping the master/clean-tree guard"; exit 0; \
-	fi; \
-	BRANCH=$$(git rev-parse --abbrev-ref HEAD); \
-	if [ "$$BRANCH" != "master" ]; then \
-		echo "  ✗ refusing to deploy from '$$BRANCH' — deploys come from master. Emergency override: make up ALLOW_DIRTY_DEPLOY=1"; exit 1; \
-	fi; \
-	: "The plist points launchd at THIS directory. A linked worktree is deleted when"; \
-	: "its branch lands, and the job would then be pointing at nothing."; \
-	if [ "$$(git rev-parse --git-dir)" != "$$(git rev-parse --git-common-dir)" ]; then \
-		echo "  ✗ refusing to deploy from a linked worktree — the launchd job would point into a directory that is deleted when the branch lands. Deploy from the main checkout."; exit 1; \
-	fi; \
-	if [ -n "$$(git status --porcelain --untracked-files=no)" ]; then \
-		echo "  ✗ refusing to deploy with uncommitted changes to tracked files:"; \
-		git status --porcelain --untracked-files=no | sed 's/^/      /'; \
-		echo "    Commit them first. Emergency override: make up ALLOW_DIRTY_DEPLOY=1"; exit 1; \
-	fi
+		|| { echo "  ✗ no healthy answer from http://127.0.0.1:7731/health — is the job up? (make up, or make deploy)"; exit 1; }
 
 # ── Database (a host file — see docs/storage.md) ─────────────────────────────
 
@@ -578,7 +538,7 @@ volume-backup: ## Verified snapshot of the Docker volume's database into ./backu
 # volume table by table AND by newest sample time before the app is ever started,
 # and the volume is never written. The collector's spool covers the window — it
 # keeps measuring while the API is down and replays on the next good cycle.
-db-move: guard-deploy ## ONE-TIME: stop the container, copy the volume's database to the host, compare, then `make up`
+db-move: ## ONE-TIME: stop the container, copy the volume's database to the host, compare, then `make deploy`
 	$(REQUIRE_VOLUME)
 	@if [ -f "$(LIVE_DB)" ]; then \
 		echo "  ✗ $(LIVE_DB) already exists — the move has happened (or the app started empty). Refusing to overwrite a host database; move it aside by hand if you mean to redo this."; exit 1; \
@@ -610,7 +570,7 @@ db-move: guard-deploy ## ONE-TIME: stop the container, copy the volume's databas
 		exit $$STATUS; \
 	fi
 	@echo "  · the $(LIVE_VOLUME) volume is untouched and is the rollback for 7 days (docs/storage.md)"
-	$(SUBMAKE) up
+	$(SUBMAKE) deploy
 
 container-env: env ## (internal, rollback) Write ./.env for the compose container: bearer token + router password
 	@TOKEN=$$(cat "$(TOKEN_FILE)"); \
@@ -823,4 +783,4 @@ check: ## Install (frozen), format check, lint, typecheck + run the test suite
 	bun run format:check
 	bun run lint
 	bun run typecheck
-	bun test ./src ./collector
+	bun test ./src ./collector ./scripts

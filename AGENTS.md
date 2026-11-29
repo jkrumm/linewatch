@@ -71,22 +71,33 @@ non-zero and prints no round-trip summary line**. That is a valid measurement,
 not an error; never gate on the exit code.
 
 The only container left is the rollback one: drive it via `make`, never raw `docker`
-(the global docker-makefile rule, and a hook enforces it). A fresh worktree cannot
-`make up` — the deploy guard refuses a branch other than `master` and a linked worktree,
-because the launchd plist points at the directory it was rendered from.
+(the global docker-makefile rule, and a hook enforces it).
 
 ## Deploy
 
-There is **no CD**: `.github/workflows/` holds only `check.yml`, and no rollhook webhook ships
-this repo (verified 2026-10-15 — a merged fix stayed undeployed until `make up`). The API, SQLite
-store and router poller ship by **`make up` on the mini from an
-up-to-date `master` checkout of the main clone**: it installs, renders and
-restarts the `com.jkrumm.linewatch-app` launchd job, waits for `/health`, and asks the kernel that
-the process on `:7731` runs from this directory and holds the live database. So pull `master`
-first; never `make up` from a feature branch, a linked worktree or a dirty tree. A first deploy
-after 2026-11-14 on a mini that still has the volume runs `make db-move` once (it chains into `make up`). `make deploy` only prints this. The native collector, heartbeat and
-watchdog are launchd agents with their own `make *-setup` / `make *-teardown`; a change under
-`collector/` reaches the mini through those.
+**A merge goes live by `make deploy`** on the mini, from any checkout, a linked worktree included
+(the factory runs it after each land). It releases `origin/master`, never a working tree:
+`scripts/deploy.ts` exports the commit into `~/.local/share/linewatch/releases/<sha>` with its own
+production `node_modules`, switches `com.jkrumm.linewatch-app` to it (the plist comes from the
+release and names its directory), and returns once `/health` reports that sha and the listener on
+`:7731` runs from the release and holds the live database. A release that does not within 30 s is
+removed and the previous plist booted again; exit 1 (2 = nothing serves). The live and previous
+releases are kept. The database never moves; a release that migrated it and then failed leaves the
+schema migrated, so a migration must keep the previous release working. `make version` prints the
+serving sha. Never edit a release. Hand rollback, from a checkout:
+`bun scripts/deploy.ts --switch <previous sha>`. `make up` / `make down` only start and stop the
+installed release. There is no CD: `.github/workflows/` holds only `check.yml`.
+
+**A deploy and the monitors:** the API is away for a few seconds (3–12 s in rehearsal). At most one
+60 s heartbeat can land in that, or in a failed deploy's under-60 s gap; its one `down` push stays
+PENDING (`Home Line - Push`, `maxretries: 1`). The watchdog probes the line itself and stays up.
+
+**Still manual:** the collector, heartbeat and watchdog agents run from the **main clone**, not a
+release (their spools sit beside the code). A change they run reaches the mini by
+`git pull --ff-only` in the main clone (enough for the one-shot heartbeat), then
+`make collector-setup` / `make watchdog-setup` (and `make heartbeat-setup` for its plist). Never run
+a `*-setup` target from a worktree: the plist points at the directory it was rendered from.
+`collector/app.ts` and the app's plist ship with `make deploy`.
 
 ## Verify & Monitor
 

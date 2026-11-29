@@ -2,7 +2,8 @@
 
 Read this before changing anything under `collector/`. The native collector, heartbeat and
 watchdog are launchd agents; a change here reaches the mini through their `make *-setup`
-targets. The whole-system picture is in the root [`AGENTS.md`](../AGENTS.md) (§Shape).
+targets, run from the main clone after a `git pull` (root [`AGENTS.md`](../AGENTS.md) §Deploy;
+`app.ts` and the app's plist ship with `make deploy` instead). The whole-system picture is in the root [`AGENTS.md`](../AGENTS.md) (§Shape).
 
 The collector POSTs batches with a bearer token and **spools to
 `collector/spool.jsonl` on failure**, replaying on the next successful cycle. Do

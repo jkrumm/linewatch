@@ -66,7 +66,7 @@ to beyond the system `ping`, `route`, `ifconfig`, `netstat` and `networksetup`.
 Most of it is parsing their output, kept in pure modules with fixture tests.
 Everything with a reason to change — schema, detection logic, API,
 and the 10-minute read-only router poll — stays in the second native job
-(`collector/app.ts`), restarted by launchd KeepAlive and deployed by `make up`.
+(`collector/app.ts`), restarted by launchd KeepAlive and released by `make deploy`.
 
 **The collector spools.** If the API is down (redeploy, app restart) it
 appends batches to `collector/spool.jsonl` and replays them on the next

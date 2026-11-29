@@ -24,7 +24,7 @@ collector/watchdog-notify.jsonl
 # stale copy of the whole codebase.
 .recover
 
-# Carries the real bearer token (rendered by `make up`) — never commit it.
+# Carries the real bearer token (rendered by `make container-env`) — never commit it.
 .env
 
 # Wave evidence: raw screenshots stay local, the index in docs/waves/evidence/*.md is committed.

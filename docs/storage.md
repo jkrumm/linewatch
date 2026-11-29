@@ -46,7 +46,7 @@ already native; the API is now too.
 | Secrets | `.env` written by `make env` | the app reads `~/.config/linewatch/{token,router-password}` itself, like the collector |
 | Ookla CLI | in the image | `~/.local/bin/speedtest` (`make speedtest-install`, pinned URL) |
 | Log bound | docker `json-file` 10 MB x 3 | `collector/app.ts` truncates `~/Library/Logs/linewatch-app.log` in place at 8 MiB, one `.1` generation |
-| Deploy proof | image fingerprint == working tree | `make up` asks the kernel: the process on `:7731` runs from this checkout's directory and holds `LIVE_DB` open |
+| Deploy proof | image fingerprint == working tree | `make deploy` asks the kernel: the process on `:7731` runs from the release directory and holds the database open |
 
 **The move itself is `make db-move`, once.** Order is the safety argument: the
 container is stopped first (no writer on the volume), the database goes through a
@@ -57,10 +57,10 @@ comparison deletes the host copy and starts the container again. The collector's
 spool covers the stop window (it keeps measuring and replays on the next good
 cycle), which is why the move does not write a fake outage into the record.
 
-`make up` refuses to start on an empty record while the volume still holds the
-real one (`FRESH=1` overrides, deliberately), and `make up` / `db-move` refuse to
-run from a linked worktree — the plist points launchd at the directory it was
-rendered from.
+`make deploy` refuses to start on an empty record while the volume still holds the
+real one (`FRESH=1` overrides, deliberately). The app runs from a release directory
+under `~/.local/share/linewatch/releases/`, beside the database; a release switch
+never moves or copies the database.
 
 **What the native speed test measures differs from the container's.** The
 container's tests went through the Colima NAT; the native ones go from the host's
@@ -238,8 +238,8 @@ collide on the archive's timestamped name — a drill artifact, not a live path.
   it out on stdout and re-checks it on the host; `rollback-to-container` streams the
   native snapshot in on stdin. Also: `docker compose build` resolves base images over
   the VM's network, which timed out — nothing here builds.
-- **`make up` is the only thing that renders the plist.** The plist carries the
-  checkout path, the `bun` path and the database path; a moved checkout needs a
-  `make up` from the new location.
+- **`make deploy` is the only thing that renders the app's plist.** It carries the
+  release directory, the released sha, the `bun` path and the database path; no
+  checkout path, so a moved checkout does not touch the running app.
 - The ledger of the watchdog is not here: `~/.local/state/linewatch/`, never
   beside the database or the spool (AGENTS.md).

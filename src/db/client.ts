@@ -109,7 +109,7 @@ function assertContainerOwned(dbPath: string): void {
       'file open together: that corrupted this database on 2026-07-30 (btreeInitPage',
       'error 11; 945 of ~1400 rows recovered).',
       '',
-      '  • Serve the real data:      make up   (then http://127.0.0.1:7731)',
+      '  • Serve the real data:      make deploy   (then http://127.0.0.1:7731)',
       '  • Row counts (scriptable):  make db-counts',
       '  • Ad-hoc SQL:               make db-shell',
       '  • Verified snapshot:        make db-backup',

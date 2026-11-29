@@ -31,4 +31,4 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun test ./src ./collector
+      - run: bun test ./src ./collector ./scripts

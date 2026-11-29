@@ -26,6 +26,10 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>LINEWATCH_BUN</key><string>__BUN__</string>
+    <!-- The commit this release was exported from; `GET /health` reports it, and
+         `make deploy` waits for exactly this value. __REPO_DIR__ above is the
+         release directory, never a checkout (scripts/deploy.ts). -->
+    <key>LINEWATCH_SHA</key><string>__SHA__</string>
     <!-- ~/.local/bin first: the Ookla CLI lives there (`make speedtest-install`).
          launchd starts this with no shell profile, so an unqualified `speedtest`
          in speedtest-runner.ts resolves only through this line. -->

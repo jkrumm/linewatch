@@ -41,7 +41,7 @@ Full reasoning, schema, and API contract: [`docs/DESIGN.md`](docs/DESIGN.md).
 ## Run it
 
 ```bash
-make up                # (re)start the launchd job (API on :7731)
+make deploy            # release origin/master and switch the launchd job to it (API on :7731)
 make collector-setup   # generate the bearer token, load the native LaunchAgent
 make heartbeat-setup   # load the Uptime Kuma heartbeat agent (needs the push URL)
 make logs              # the app's log
@@ -50,7 +50,7 @@ make heartbeat-status  # what the heartbeat would report right now, without push
 make check             # format, lint, typecheck + tests
 ```
 
-`make up` generates a bearer token at `~/.config/linewatch/token` (chmod 600) on
+`make deploy` generates a bearer token at `~/.config/linewatch/token` (chmod 600) on
 first run. It is a local file rather than a `op://` ref on purpose: monitoring
 must not break when the secrets cache goes stale, the same reasoning as the
 Uptime Kuma push URLs.

@@ -60,6 +60,8 @@ function resolveToken(): string {
 const DEGRADED_LOSS_PCT = 20
 
 export interface Config {
+  /** The commit this process was released from (`LINEWATCH_SHA`); null outside a release. */
+  sha: string | null
   /**
    * The interface the API binds. Loopback by default: the Caddy door is the only
    * way in. The container needs
@@ -132,6 +134,7 @@ function optionalPositiveInt(name: string): number | null {
 }
 
 export const config: Config = {
+  sha: process.env['LINEWATCH_SHA']?.trim() || null,
   host: process.env['LINEWATCH_HOST'] ?? '127.0.0.1',
   port: Number(process.env['LINEWATCH_PORT'] ?? 7731),
   dbPath: process.env['LINEWATCH_DB'] ?? './data/linewatch.db',

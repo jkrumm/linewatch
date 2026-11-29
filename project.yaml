@@ -2,11 +2,10 @@
 apiVersion: factory/v2
 name: linewatch
 deploy:
-  # No CD: `make deploy` only prints the recipe, and the container ships by
-  # `make up` on the mini from an up-to-date master checkout (AGENTS.md §Deploy).
-  # Nothing the factory can run deploys it, so the mode is none; flip to `make`
-  # only if `make deploy` ever performs the deploy and `make version` exists.
-  mode: none
+  mode: make # `make deploy` releases origin/master on the mini; `make version` reads the live sha (AGENTS.md §Deploy)
+  targets:
+    - { name: mini, host: mini, verify: make verify } # one instance, on the mini, loopback only: verify curls /health
+  hold: 0m # `make deploy` returns only after the new release serves, so nothing is left to wait out
 ship:
   - { via: push }
 signals:

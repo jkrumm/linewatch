@@ -405,7 +405,7 @@ db-vacuum: ## Rebuild the database, reclaiming freed pages (run after a migratio
 
 otlp-backfill: ## Replay the SQLite history to the OTLP agent once (resumable; the app must have started the export first)
 	$(REQUIRE_DB)
-	@LINEWATCH_DB="$(DB_FILE)" LINEWATCH_OTLP_ENDPOINT="$${LINEWATCH_OTLP_ENDPOINT:-http://127.0.0.1:4417}" LINEWATCH_DEPLOYMENT_ENV=prod bun run scripts/otlp-backfill.ts
+	@LINEWATCH_SHA="$$(git rev-parse HEAD)" LINEWATCH_DB="$(DB_FILE)" LINEWATCH_OTLP_ENDPOINT="$${LINEWATCH_OTLP_ENDPOINT:-http://127.0.0.1:4417}" LINEWATCH_DEPLOYMENT_ENV=prod bun run scripts/otlp-backfill.ts
 
 db-retain: ## Run the retention pass once now (DAYS=90; refuses until the backfill finished); make db-vacuum returns the space
 	$(REQUIRE_DB)

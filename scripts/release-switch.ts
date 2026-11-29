@@ -118,7 +118,8 @@ export async function switchRelease(
 
   ports.log(`rolling back to ${targetOfPlist(previousPlist).dir}`)
   // A stop that fails here must not skip the rollback: the start and its probe give the verdict.
-  await ports.stop().catch((err: unknown) => ports.log(message(err)))
+  // Not tried again after the first stop already failed: each try waits 20 s of the gap.
+  if (stopFailure === null) await ports.stop().catch((err: unknown) => ports.log(message(err)))
   const rollbackFailure = await startAndWait(ports, previousPlist, options)
   if (rollbackFailure !== null) {
     return { status: 'down', reason: `${failure}; the rollback does not serve: ${rollbackFailure}` }

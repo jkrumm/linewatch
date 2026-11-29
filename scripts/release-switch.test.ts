@@ -95,6 +95,7 @@ describe('switchRelease', () => {
     }
     const result = await switchRelease(service.ports, NEW, OPTIONS)
     expect(result).toMatchObject({ status: 'rolled_back', reason: 'port still busy' })
+    expect(calls).toBe(1)
     expect(service.serving()).toBe(OLD)
   })
 

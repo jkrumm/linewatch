@@ -1,4 +1,8 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { config } from '../config.js'
+
+/** Equal-length digests, so `timingSafeEqual` accepts any input and no token length leaks. */
+const digest = (value: string) => createHash('sha256').update(value).digest()
 
 /**
  * Per-route bearer check (docs/DESIGN.md API table). Applied individually to the
@@ -11,5 +15,5 @@ import { config } from '../config.js'
 export function hasValidBearer(headers: Record<string, string | undefined>): boolean {
   const header = headers['authorization']
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
-  return token !== null && token === config.token
+  return token !== null && timingSafeEqual(digest(token), digest(config.token))
 }

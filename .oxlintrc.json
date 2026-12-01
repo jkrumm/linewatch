@@ -1,8 +1,17 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  // drizzle-kit output, generated
   "ignorePatterns": ["drizzle/**"],
   "rules": {
-    "typescript/no-base-to-string": "off"
+    "typescript/no-base-to-string": "off",
+    // 51 sites (parsed JSON, test doubles, generic casts); each fix is a runtime guard, not a lint fix
+    "typescript/no-unsafe-type-assertion": "off",
+    // 3 sites: Worker.postMessage and the Worker handlers, where the targetOrigin / addEventListener fix is wrong or changes behaviour
+    "unicorn/require-post-message-target-origin": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    // 2 sites: exhaustive switches over a closed union, which have no return after the last case on purpose
+    "typescript/consistent-return": "off"
   },
   "overrides": [
     {

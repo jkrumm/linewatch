@@ -1,2 +1,4 @@
 [install]
 exact = true
+# basalt-config is published by the owner's own pipeline; the hold stays for every other package.
+minimumReleaseAgeExcludes = ["basalt-config"]

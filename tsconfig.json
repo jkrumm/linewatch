@@ -1,21 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "basalt-config/tsconfig.base.json",
   "compilerOptions": {
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    "noPropertyAccessFromIndexSignature": true,
-    "exactOptionalPropertyTypes": true,
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    "forceConsistentCasingInFileNames": true,
-    "useDefineForClassFields": true,
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "target": "ES2022",
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "noEmit": true,
     "lib": ["es2023"],
     "types": ["bun-types"]
   },

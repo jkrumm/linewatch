@@ -787,8 +787,9 @@ slot = $(if $(FACTORY_STEP_CORES),,$(if $(shell command -v factory 2>/dev/null),
 test: ## Unit suites (bun test ./src ./collector ./scripts); writes test.xml into FACTORY_JUNIT_DIR when the factory sets it
 	@$(call slot,test) sh -c 'bun test ./src ./collector ./scripts $${FACTORY_JUNIT_DIR:+--reporter=junit --reporter-outfile="$$FACTORY_JUNIT_DIR/test.xml"}'
 
-check: ## Install (frozen), format check, lint, typecheck + run the test suite
+check: ## Install (frozen), tool pins, format check, lint, typecheck + run the test suite
 	bun install --frozen-lockfile
+	bun node_modules/basalt-config/src/pins.ts
 	bun run format:check
 	bun run lint
 	bun run typecheck

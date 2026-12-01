@@ -35,13 +35,13 @@ describe('addressOfInterface', () => {
   })
 })
 
-describe('resolveCollectorHostIp', () => {
-  function dbWithCycles(cycles: Array<{ ts: number; pathIf: string | null }>) {
-    const db = createTestDb()
-    for (const cycle of cycles) db.insert(probeCycle).values(cycle).run()
-    return db
-  }
+function dbWithCycles(cycles: Array<{ ts: number; pathIf: string | null }>) {
+  const db = createTestDb()
+  for (const cycle of cycles) db.insert(probeCycle).values(cycle).run()
+  return db
+}
 
+describe('resolveCollectorHostIp', () => {
   it('follows the default-route interface of the newest cycle that recorded one', () => {
     const db = dbWithCycles([
       { ts: 1_000, pathIf: 'en1' },

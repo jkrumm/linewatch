@@ -111,8 +111,8 @@ function gauge(
   batch.points.push({ name, unit, tsMs, value, attrs })
 }
 
-function clip(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text
+function clip(text: string, limit: number): string {
+  return text.length > limit ? text.slice(0, limit) : text
 }
 
 // --- probe_sample (+ the cycle's path attributes) -------------------------------

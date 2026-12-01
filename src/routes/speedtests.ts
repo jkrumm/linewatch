@@ -12,6 +12,13 @@ const DirectionSummarySchema = z.object({
   worst: z.number().nullable(),
 })
 
+const summarize = (values: number[]) => ({
+  p50: percentile(values, 50),
+  p95: percentile(values, 95),
+  best: values.length > 0 ? Math.max(...values) : null,
+  worst: values.length > 0 ? Math.min(...values) : null,
+})
+
 export const speedtestsRoutes = new Elysia().get(
   '/api/speedtests/summary',
   ({ query }) => {
@@ -25,13 +32,6 @@ export const speedtestsRoutes = new Elysia().get(
 
     const downloads = rows.map((r) => r.downloadMbps).filter((v): v is number => v !== null)
     const uploads = rows.map((r) => r.uploadMbps).filter((v): v is number => v !== null)
-
-    const summarize = (values: number[]) => ({
-      p50: percentile(values, 50),
-      p95: percentile(values, 95),
-      best: values.length > 0 ? Math.max(...values) : null,
-      worst: values.length > 0 ? Math.min(...values) : null,
-    })
 
     return {
       days,

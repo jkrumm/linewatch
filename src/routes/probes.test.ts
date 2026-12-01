@@ -54,7 +54,7 @@ round-trip min/avg/max/stddev = 2.804/5.977/10.998/3.591 ms
 `
 
 function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
+  const sorted = values.toSorted((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
   const lower = sorted[mid - 1] ?? 0
   const upper = sorted[mid] ?? 0
@@ -381,25 +381,25 @@ describe('POST /api/probes — spool replay', () => {
   })
 })
 
-describe('POST /api/probes — sub-cycle link transitions', () => {
-  /** Every `link_change` written by the 1 Hz sampler at exactly this ts. */
-  function samplerEventsAt(ts: number) {
-    return db
-      .select()
-      .from(event)
-      .all()
-      .filter((row) => row.ts === ts && row.kind === 'link_change')
-      .map((row) => ({
-        ...row,
-        detail: JSON.parse(row.detail) as {
-          source?: string
-          state?: string
-          iface?: string | null
-        },
-      }))
-      .filter((row) => row.detail.source === 'link-sampler')
-  }
+/** Every `link_change` written by the 1 Hz sampler at exactly this ts. */
+function samplerEventsAt(ts: number) {
+  return db
+    .select()
+    .from(event)
+    .all()
+    .filter((row) => row.ts === ts && row.kind === 'link_change')
+    .map((row) => ({
+      ...row,
+      detail: JSON.parse(row.detail) as {
+        source?: string
+        state?: string
+        iface?: string | null
+      },
+    }))
+    .filter((row) => row.detail.source === 'link-sampler')
+}
 
+describe('POST /api/probes — sub-cycle link transitions', () => {
   test('a cable pull mid-cycle lands as two events tagged with their source', async () => {
     const ts = freshTs()
     // The shape the sampler drains for a flap inside one 30 s cycle: the
@@ -510,6 +510,14 @@ describe('POST /api/probes — bearer', () => {
   })
 })
 
+function wifiRowsAt(ts: number) {
+  return db
+    .select()
+    .from(wifiSample)
+    .all()
+    .filter((row) => row.ts === ts)
+}
+
 describe('POST /api/probes — the Wi-Fi radio sample', () => {
   // Exactly what collector/wifi.ts returns on this host: an alternate radio
   // path currently attached, associated and reachable. Not "the standby path"
@@ -527,14 +535,6 @@ describe('POST /api/probes — the Wi-Fi radio sample', () => {
     mcsIndex: 9,
     rttMedMs: 9.99,
     lossPct: 0,
-  }
-
-  function wifiRowsAt(ts: number) {
-    return db
-      .select()
-      .from(wifiSample)
-      .all()
-      .filter((row) => row.ts === ts)
   }
 
   test('stores the radio sample that rode along with the cycle', async () => {
@@ -699,7 +699,7 @@ describe('POST /api/probes — one transaction per cycle', () => {
       .from(outage)
       .all()
       .filter((o) => o.startedAt === ts)
-    expect(outages.map((o) => o.scope).sort()).toEqual(['gateway', 'wan'])
+    expect(outages.map((o) => o.scope).toSorted()).toEqual(['gateway', 'wan'])
     expect(outages.every((o) => o.cycles === 1)).toBe(true)
   })
 })

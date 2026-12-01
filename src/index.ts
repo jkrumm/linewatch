@@ -4,6 +4,7 @@ import { openapi } from '@elysiajs/openapi'
 import { config } from './config.js'
 // Importing the db client migrates the schema (see db/client.ts) — nothing to
 // call here, and nothing that may be called later.
+// oxlint-disable-next-line import/no-unassigned-import -- the import is the migration
 import './db/client.js'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'

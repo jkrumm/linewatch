@@ -189,19 +189,19 @@ describe('wantsOnDemandPoll on blocker lists the ladder does not yet produce', (
   })
 })
 
-describe('requestRouterPoll', () => {
-  function deps(respond: () => Promise<Response>, seen?: Request[]): PollRequestDeps {
-    return {
-      fetch: ((url: string, init: RequestInit) => {
-        seen?.push(new Request(url, init))
-        return respond()
-      }) as unknown as typeof fetch,
-      apiUrl: 'http://api.test',
-      token: 'secret-token',
-      timeoutMs: 1_000,
-    }
+function deps(respond: () => Promise<Response>, seen?: Request[]): PollRequestDeps {
+  return {
+    fetch: ((url: string, init: RequestInit) => {
+      seen?.push(new Request(url, init))
+      return respond()
+    }) as unknown as typeof fetch,
+    apiUrl: 'http://api.test',
+    token: 'secret-token',
+    timeoutMs: 1_000,
   }
+}
 
+describe('requestRouterPoll', () => {
   test('POSTs the poll route with the bearer', async () => {
     const seen: Request[] = []
     const outcome = await requestRouterPoll(

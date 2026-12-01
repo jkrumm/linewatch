@@ -10,7 +10,7 @@
  */
 export function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null
-  const sorted = [...values].sort((a, b) => a - b)
+  const sorted = values.toSorted((a, b) => a - b)
   const first = sorted[0]
   if (sorted.length === 1 || first === undefined) return first ?? null
 

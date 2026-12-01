@@ -144,8 +144,9 @@ async function probe(target: ServeTarget, database: string): Promise<string | nu
   return null
 }
 
+const loaded = () => run(['launchctl', 'print', `${DOMAIN}/${LABEL}`]).ok
+
 function launchdPorts(database: string): ServicePorts {
-  const loaded = () => run(['launchctl', 'print', `${DOMAIN}/${LABEL}`]).ok
   return {
     currentPlist: () => (existsSync(PLIST_PATH) ? readFileSync(PLIST_PATH, 'utf-8') : null),
     async stop() {

@@ -147,7 +147,7 @@ describe('the live tail', () => {
       .run()
     await exporter.tick()
 
-    expect(sink.points.map((point) => point.name).sort()).toEqual([
+    expect(sink.points.map((point) => point.name).toSorted()).toEqual([
       'line.probe.jitter',
       'line.probe.loss',
       'line.probe.received',
@@ -190,7 +190,7 @@ describe('the live tail', () => {
       .run()
     await exporter.tick()
 
-    const names = sink.points.map((point) => point.name).sort()
+    const names = sink.points.map((point) => point.name).toSorted()
     expect(names).toEqual(['line.probe.loss', 'line.probe.received', 'line.probe.sent'])
     const attrs = sink.points[0]?.attrs
     expect(attrs?.['on_home_line']).toBeNull()
@@ -422,7 +422,7 @@ describe('the backfill', () => {
     const stamps = sink.points
       .filter((point) => point.name === 'line.probe.sent')
       .map((point) => point.tsMs)
-      .sort((a, b) => a - b)
+      .toSorted((a, b) => a - b)
     expect(stamps).toEqual([0, 1, 2, 3, 4, 5].map((i) => T0 + i * 30_000))
 
     const done = db.select().from(exportCursor).all()
@@ -447,7 +447,7 @@ describe('the backfill', () => {
     exporter.ensureCursors()
     await exporter.backfill({ delayMs: 0 })
 
-    expect(sink.logs.map((log) => log.name).sort()).toEqual([
+    expect(sink.logs.map((log) => log.name).toSorted()).toEqual([
       'line.outage.closed',
       'line.outage.opened',
     ])

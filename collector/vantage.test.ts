@@ -341,78 +341,78 @@ describe('parseSupportedMedia', () => {
   })
 })
 
+/**
+ * `LeaseStartTime` carries no zone, so the parse is only defined against one.
+ *
+ * Restores by *name*, never by deleting `TZ`: measured on Bun 1.3.14, a
+ * `delete process.env.TZ` leaves the runtime pinned to whatever was set last
+ * and makes the next assignment a no-op — which quietly ran a UTC assertion in
+ * the previous zone and passed it for the wrong reason.
+ */
+function inTimeZone<T>(tz: string, fn: () => T): T {
+  const previous = process.env['TZ'] ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  process.env['TZ'] = tz
+  try {
+    return fn()
+  } finally {
+    process.env['TZ'] = previous
+  }
+}
+
+/**
+ * The UTC instant a wall-clock reading names in `tz` — the expected value, derived rather than
+ * hardcoded.
+ *
+ * Two reasons it is computed instead of pinned as an epoch literal. It keeps the assertion an
+ * independent *oracle*: this goes through `Intl.DateTimeFormat`, whereas the parser under test
+ * goes through `new Date('YYYY-MM-DDTHH:mm:ss')`, so agreement means two different mechanisms
+ * agree rather than one restating itself. And it means no single zone is baked into the suite —
+ * a hardcoded epoch is only correct for the one zone it was computed in, so it silently
+ * documents where the machine that wrote it stood.
+ *
+ * Offset is resolved twice because the first lookup samples it at the wrong instant; the second
+ * pass settles any reading that is not itself inside a DST transition.
+ */
+function wallClockToUtc(
+  tz: string,
+  y: number,
+  mo: number,
+  d: number,
+  h: number,
+  mi: number,
+  s: number,
+): number {
+  const naive = Date.UTC(y, mo - 1, d, h, mi, s)
+  const offsetAt = (guess: number): number => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+        .formatToParts(new Date(guess))
+        .map((part) => [part.type, part.value]),
+    )
+    // `hour` can format as 24 under hour12:false; `% 24` keeps midnight on the right day.
+    const asUtc = Date.UTC(
+      Number(parts['year']),
+      Number(parts['month']) - 1,
+      Number(parts['day']),
+      Number(parts['hour']) % 24,
+      Number(parts['minute']),
+      Number(parts['second']),
+    )
+    return asUtc - guess
+  }
+  return naive - offsetAt(naive - offsetAt(naive))
+}
+
 describe('parseDhcpLeaseStart', () => {
-  /**
-   * `LeaseStartTime` carries no zone, so the parse is only defined against one.
-   *
-   * Restores by *name*, never by deleting `TZ`: measured on Bun 1.3.14, a
-   * `delete process.env.TZ` leaves the runtime pinned to whatever was set last
-   * and makes the next assignment a no-op — which quietly ran a UTC assertion in
-   * the previous zone and passed it for the wrong reason.
-   */
-  function inTimeZone<T>(tz: string, fn: () => T): T {
-    const previous = process.env['TZ'] ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-    process.env['TZ'] = tz
-    try {
-      return fn()
-    } finally {
-      process.env['TZ'] = previous
-    }
-  }
-
-  /**
-   * The UTC instant a wall-clock reading names in `tz` — the expected value, derived rather than
-   * hardcoded.
-   *
-   * Two reasons it is computed instead of pinned as an epoch literal. It keeps the assertion an
-   * independent *oracle*: this goes through `Intl.DateTimeFormat`, whereas the parser under test
-   * goes through `new Date('YYYY-MM-DDTHH:mm:ss')`, so agreement means two different mechanisms
-   * agree rather than one restating itself. And it means no single zone is baked into the suite —
-   * a hardcoded epoch is only correct for the one zone it was computed in, so it silently
-   * documents where the machine that wrote it stood.
-   *
-   * Offset is resolved twice because the first lookup samples it at the wrong instant; the second
-   * pass settles any reading that is not itself inside a DST transition.
-   */
-  function wallClockToUtc(
-    tz: string,
-    y: number,
-    mo: number,
-    d: number,
-    h: number,
-    mi: number,
-    s: number,
-  ): number {
-    const naive = Date.UTC(y, mo - 1, d, h, mi, s)
-    const offsetAt = (guess: number): number => {
-      const parts = Object.fromEntries(
-        new Intl.DateTimeFormat('en-US', {
-          timeZone: tz,
-          hour12: false,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-          .formatToParts(new Date(guess))
-          .map((part) => [part.type, part.value]),
-      )
-      // `hour` can format as 24 under hour12:false; `% 24` keeps midnight on the right day.
-      const asUtc = Date.UTC(
-        Number(parts['year']),
-        Number(parts['month']) - 1,
-        Number(parts['day']),
-        Number(parts['hour']) % 24,
-        Number(parts['minute']),
-        Number(parts['second']),
-      )
-      return asUtc - guess
-    }
-    return naive - offsetAt(naive - offsetAt(naive))
-  }
-
   test('reads the lease start as an absolute instant, in whatever zone the host runs in', () => {
     // `Etc/GMT-5` is UTC+5 — the POSIX sign is inverted — and observes no DST, so it isolates the
     // plain local-time interpretation from the DST question below.
@@ -700,25 +700,25 @@ describe('deriveOnHomeLine', () => {
   })
 })
 
-describe('captureVantage', () => {
-  /**
-   * Runs the real `captureVantage` with an injected command runner that answers
-   * `route` with the canned output, `networksetup` with the fixture service
-   * order and everything else with nothing. The link-down branch cannot be reached by feeding a parser a fixture, and
-   * shadowing `/sbin/route` through PATH made the test depend on `bun` being on
-   * PATH and on executing a script from the tmpdir — neither holds in a sandboxed
-   * sweep, where the real `route` then answered instead of the stub.
-   */
-  async function withStubbedRoute(stdout: string, exitCode: number): Promise<Vantage> {
-    return captureVantage({
-      expectedGateway: '192.168.1.1',
-      run: async (args) => {
-        if (args[0] === 'route') return exitCode === 0 ? stdout : ''
-        return args[0] === 'networksetup' ? SERVICE_ORDER : ''
-      },
-    })
-  }
+/**
+ * Runs the real `captureVantage` with an injected command runner that answers
+ * `route` with the canned output, `networksetup` with the fixture service
+ * order and everything else with nothing. The link-down branch cannot be reached by feeding a parser a fixture, and
+ * shadowing `/sbin/route` through PATH made the test depend on `bun` being on
+ * PATH and on executing a script from the tmpdir — neither holds in a sandboxed
+ * sweep, where the real `route` then answered instead of the stub.
+ */
+async function withStubbedRoute(stdout: string, exitCode: number): Promise<Vantage> {
+  return captureVantage({
+    expectedGateway: '192.168.1.1',
+    run: async (args) => {
+      if (args[0] === 'route') return exitCode === 0 ? stdout : ''
+      return args[0] === 'networksetup' ? SERVICE_ORDER : ''
+    },
+  })
+}
 
+describe('captureVantage', () => {
   test('the injected runner replaces the system route', async () => {
     // Guards the guard. If the runner were ignored, every assertion below would
     // quietly measure this host's live network instead, and the link-down test

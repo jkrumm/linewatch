@@ -29,7 +29,7 @@ describe('rotatedLogPath / rotationTempPath', () => {
     // $TMPDIR could land on another volume and degrade to a copy, which is
     // exactly the half-written previous generation the staging file prevents.
     expect(rotationTempPath(LOG_PATH).startsWith('/tmp/linewatch-test/')).toBe(true)
-    expect(rotationTempPath(LOG_PATH).startsWith(`${rotatedLogPath(LOG_PATH)}`)).toBe(true)
+    expect(rotationTempPath(LOG_PATH).startsWith(rotatedLogPath(LOG_PATH))).toBe(true)
   })
 })
 

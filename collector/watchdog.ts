@@ -762,7 +762,7 @@ async function tick(): Promise<void> {
     // natively under launchd and the executor lives in Docker, so a wrong guess
     // here is the difference between a shadow run reporting suppression and a
     // shadow run reporting an action that never happened.
-    capability: (armed && router.writeEnabled ? 'live' : 'null') as 'live' | 'null',
+    capability: armed && router.writeEnabled ? ('live' as const) : ('null' as const),
     lastHumanInterventionTs,
     canRecord: canRecord(),
   }

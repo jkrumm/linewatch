@@ -207,56 +207,56 @@ describe('parseAirportInfo', () => {
   })
 })
 
-describe('captureWifi', () => {
-  /**
-   * Runs the real `captureWifi` in a child process whose PATH puts stub
-   * `system_profiler` and `ping` binaries ahead of the system ones — the same
-   * device vantage.test.ts uses, and for the same reason: `Bun.spawn` resolves
-   * against the PATH captured at startup, so mutating this process's PATH would
-   * silently run the real commands and "pass" against live radio state.
-   */
-  async function withStubbedCommands(stubs: {
-    airport: string
-    airportExit?: number
-    ping: string
-    pingExit?: number
-    iface?: string
-  }): Promise<WifiSampleInput | null> {
-    const dir = mkdtempSync(join(tmpdir(), 'linewatch-wifi-'))
-    try {
-      // Canned output goes in a file the stub cats rather than inline in the
-      // script — `printf '%s'` does not expand the escapes that come back from
-      // JSON.stringify, which would collapse these fixtures onto one line.
-      for (const [name, body, exit] of [
-        ['system_profiler', stubs.airport, stubs.airportExit ?? 0],
-        ['ping', stubs.ping, stubs.pingExit ?? 0],
-      ] as const) {
-        writeFileSync(join(dir, `${name}.out`), body)
-        writeFileSync(
-          join(dir, name),
-          `#!/bin/sh\ncat ${JSON.stringify(join(dir, `${name}.out`))}\nexit ${exit}\n`,
-        )
-        chmodSync(join(dir, name), 0o755)
-      }
-      const script = join(dir, 'capture.ts')
+/**
+ * Runs the real `captureWifi` in a child process whose PATH puts stub
+ * `system_profiler` and `ping` binaries ahead of the system ones — the same
+ * device vantage.test.ts uses, and for the same reason: `Bun.spawn` resolves
+ * against the PATH captured at startup, so mutating this process's PATH would
+ * silently run the real commands and "pass" against live radio state.
+ */
+async function withStubbedCommands(stubs: {
+  airport: string
+  airportExit?: number
+  ping: string
+  pingExit?: number
+  iface?: string
+}): Promise<WifiSampleInput | null> {
+  const dir = mkdtempSync(join(tmpdir(), 'linewatch-wifi-'))
+  try {
+    // Canned output goes in a file the stub cats rather than inline in the
+    // script — `printf '%s'` does not expand the escapes that come back from
+    // JSON.stringify, which would collapse these fixtures onto one line.
+    for (const [name, body, exit] of [
+      ['system_profiler', stubs.airport, stubs.airportExit ?? 0],
+      ['ping', stubs.ping, stubs.pingExit ?? 0],
+    ] as const) {
+      writeFileSync(join(dir, `${name}.out`), body)
       writeFileSync(
-        script,
-        `import { captureWifi } from ${JSON.stringify(join(import.meta.dir, 'wifi.ts'))}\n` +
-          `console.log(JSON.stringify(await captureWifi({ iface: ${JSON.stringify(stubs.iface ?? 'en1')}, pingTarget: '1.1.1.1', timeoutMs: 5000 })))\n`,
+        join(dir, name),
+        `#!/bin/sh\ncat ${JSON.stringify(join(dir, `${name}.out`))}\nexit ${exit}\n`,
       )
-      const proc = Bun.spawn(['bun', 'run', script], {
-        stdout: 'pipe',
-        stderr: 'ignore',
-        env: { ...process.env, PATH: `${dir}:${process.env['PATH'] ?? ''}` },
-      })
-      const out = await new Response(proc.stdout).text()
-      await proc.exited
-      return JSON.parse(out) as WifiSampleInput | null
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
+      chmodSync(join(dir, name), 0o755)
     }
+    const script = join(dir, 'capture.ts')
+    writeFileSync(
+      script,
+      `import { captureWifi } from ${JSON.stringify(join(import.meta.dir, 'wifi.ts'))}\n` +
+        `console.log(JSON.stringify(await captureWifi({ iface: ${JSON.stringify(stubs.iface ?? 'en1')}, pingTarget: '1.1.1.1', timeoutMs: 5000 })))\n`,
+    )
+    const proc = Bun.spawn(['bun', 'run', script], {
+      stdout: 'pipe',
+      stderr: 'ignore',
+      env: { ...process.env, PATH: `${dir}:${process.env['PATH'] ?? ''}` },
+    })
+    const out = await new Response(proc.stdout).text()
+    await proc.exited
+    return JSON.parse(out) as WifiSampleInput | null
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
+}
 
+describe('captureWifi', () => {
   const PING_OK = `PING 1.1.1.1 (1.1.1.1): 56 data bytes
 64 bytes from 1.1.1.1: icmp_seq=0 ttl=58 time=9.921 ms
 64 bytes from 1.1.1.1: icmp_seq=1 ttl=58 time=9.990 ms

@@ -489,7 +489,6 @@ function freshRecord(input: Pick<LadderInput, 'record' | 'policy' | 'now'>): Rec
  * anchor with it and naming the WAN would point at the wrong hop.
  */
 export function classify(input: LadderInput): OutageClass {
-  const { record, policy, now } = input
   const self = measuredSelf(input.self)
 
   const usableRecord = freshRecord(input)
@@ -1460,15 +1459,15 @@ function foldStalePending(input: LadderInput): LadderInput {
  * knows.
  */
 export function recordOutcome(ledger: Ledger, action: LedgerAction): Ledger {
-  const reachedTheLine = action.outcome !== 'not_executed' && action.outcome !== 'refused'
+  const reachesLine = action.outcome !== 'not_executed' && action.outcome !== 'refused'
   return {
     ...ledger,
     pending: null,
     actions: [...ledger.actions, action],
-    consecutiveActions: reachedTheLine
+    consecutiveActions: reachesLine
       ? ledger.consecutiveActions
       : Math.max(0, ledger.consecutiveActions - 1),
     // A refusal bought no settle window either — there is nothing settling.
-    ladder: reachedTheLine ? ledger.ladder : { ...ledger.ladder, settleUntil: null },
+    ladder: reachesLine ? ledger.ladder : { ...ledger.ladder, settleUntil: null },
   }
 }

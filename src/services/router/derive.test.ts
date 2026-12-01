@@ -111,9 +111,9 @@ describe('disagreementSignature', () => {
   })
 })
 
-describe('detectResync', () => {
-  const at = (ts: number, seconds: number | null) => ({ ts, seconds })
+const at = (ts: number, seconds: number | null) => ({ ts, seconds })
 
+describe('detectResync', () => {
   it('fires when showtime seconds go backwards', () => {
     expect(detectResync(at(0, 3589), at(300_000, 3889))).toBe(false)
     expect(detectResync(at(0, 3589), at(300_000, 12))).toBe(true)
@@ -151,8 +151,6 @@ describe('detectResync', () => {
 })
 
 describe('detectRestart on a session counter', () => {
-  const at = (ts: number, seconds: number | null) => ({ ts, seconds })
-
   /**
    * The guard that keeps a DS-Lite line from reporting a WAN restart every ten
    * minutes forever. `X_TP_Uptime` measures the v4 stack, which is disabled on

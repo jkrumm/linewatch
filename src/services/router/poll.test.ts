@@ -230,7 +230,7 @@ describe('RouterPoller', () => {
     await poller.poll()
 
     const rows = db.select().from(routerIntfSample).all()
-    expect(rows.map((row) => `${row.name}:${row.role}`).sort()).toEqual(['br0:lan', 'ppp0:wan'])
+    expect(rows.map((row) => `${row.name}:${row.role}`).toSorted()).toEqual(['br0:lan', 'ppp0:wan'])
     expect(rows.find((row) => row.role === 'wan')?.rxKbps).toBe(436)
   })
 
@@ -508,6 +508,22 @@ describe('RouterPoller', () => {
   })
 })
 
+/**
+ * The WAN outage as the router actually reports it: every `DEV2_ADT_WAN`
+ * instance disconnected, so `parseLiveWan` finds no live connection and no
+ * interface can be given the `wan` role. `DEV2_IP_INTF_STATS` still answers
+ * for the LAN bridge, so the LAN half of the record keeps advancing while the
+ * WAN half stops — the exact divergence that made a 15-minute-old throughput
+ * figure read as current.
+ */
+function wanDownRows(): Array<Record<string, string>> {
+  return ADT_WAN_ROWS.map((row) => ({
+    ...row,
+    connStatusV4: 'Disconnected',
+    connStatusV6: 'Disconnected',
+  }))
+}
+
 describe('readRouterSnapshot', () => {
   const COLLECTOR_IP = '192.168.1.100'
   /**
@@ -516,22 +532,6 @@ describe('readRouterSnapshot', () => {
    * default cadence moves again.
    */
   const STALE_AFTER_MS = 10 * 60 * 1000
-
-  /**
-   * The WAN outage as the router actually reports it: every `DEV2_ADT_WAN`
-   * instance disconnected, so `parseLiveWan` finds no live connection and no
-   * interface can be given the `wan` role. `DEV2_IP_INTF_STATS` still answers
-   * for the LAN bridge, so the LAN half of the record keeps advancing while the
-   * WAN half stops — the exact divergence that made a 15-minute-old throughput
-   * figure read as current.
-   */
-  function wanDownRows(): Array<Record<string, string>> {
-    return ADT_WAN_ROWS.map((row) => ({
-      ...row,
-      connStatusV4: 'Disconnected',
-      connStatusV6: 'Disconnected',
-    }))
-  }
 
   it('is empty, not zero, before the first poll', () => {
     const db = createTestDb()

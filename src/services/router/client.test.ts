@@ -75,9 +75,9 @@ describe('RouterClient.sendAction errorcode parsing', () => {
   })
 })
 
-describe('RouterClient transport failure classification', () => {
-  const dies = () => Promise.reject(new Error('socket closed'))
+const dies = () => Promise.reject(new Error('socket closed'))
 
+describe('RouterClient transport failure classification', () => {
   it('is a lost session, and drops the session, while the router still answers', async () => {
     const client = clientWith({ post: dies, fetch: () => Promise.resolve({ status: 200 }) })
     await expect(client.sendAction({ intent: 'reboot', stack: 'x' })).rejects.toBeInstanceOf(

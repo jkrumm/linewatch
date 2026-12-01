@@ -70,9 +70,10 @@ function result(over: Partial<ActionResult>): ActionResult {
   }
 }
 
+const answer = () =>
+  Promise.resolve(result({ capability: 'null', outcome: 'not_executed', detail: 'would act' }))
+
 function nullExecutor(): RouterActionExecutor {
-  const answer = () =>
-    Promise.resolve(result({ capability: 'null', outcome: 'not_executed', detail: 'would act' }))
   return { capability: 'null', reconnect: answer, reboot: answer }
 }
 
@@ -240,13 +241,13 @@ describe('action attribution', () => {
   })
 })
 
-describe('GET /api/router writeEnabled', () => {
-  async function writeEnabled(): Promise<boolean> {
-    const response = await app.handle(new Request('http://local/api/router'))
-    expect(response.status).toBe(200)
-    return ((await response.json()) as { writeEnabled: boolean }).writeEnabled
-  }
+async function writeEnabled(): Promise<boolean> {
+  const response = await app.handle(new Request('http://local/api/router'))
+  expect(response.status).toBe(200)
+  return ((await response.json()) as { writeEnabled: boolean }).writeEnabled
+}
 
+describe('GET /api/router writeEnabled', () => {
   test('is false while the executor is a NullExecutor', async () => {
     install(nullExecutor())
     expect(await writeEnabled()).toBe(false)

@@ -26,7 +26,7 @@ export function runExclusive<T>(fn: () => Promise<T>): Promise<T> {
       () => undefined,
       () => undefined,
     )
-    .then(() => {
+    .finally(() => {
       pending -= 1
     })
   return run

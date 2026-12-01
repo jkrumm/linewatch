@@ -75,7 +75,7 @@ describe('switchRelease', () => {
 
   test('a start that throws rolls back too', async () => {
     const service = fakeService(OLD, ['/releases/old'])
-    const start = service.ports.start
+    const start = service.ports.start.bind(service.ports)
     service.ports.start = async (plist) => {
       if (plist === NEW) throw new Error('bootstrap failed')
       await start(plist)
@@ -87,7 +87,7 @@ describe('switchRelease', () => {
 
   test('a first stop that fails after unloading restores the previous release', async () => {
     const service = fakeService(OLD, ['/releases/old', '/releases/new'])
-    const stop = service.ports.stop
+    const stop = service.ports.stop.bind(service.ports)
     let calls = 0
     service.ports.stop = async () => {
       await stop()

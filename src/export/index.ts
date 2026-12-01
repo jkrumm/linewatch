@@ -80,6 +80,7 @@ export function startExport(): { exporter: Exporter; stop: () => void } | null {
           console.log(`[otlp] export recovered after ${failures} failed passes; ${rows} rows sent`)
         }
         failures = 0
+        return undefined
       })
       .catch((error: unknown) => {
         failures += 1

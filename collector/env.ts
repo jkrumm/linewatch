@@ -18,5 +18,5 @@ export function positiveNumberFromEnv(
   const value = Number(raw)
   if (Number.isFinite(value) && value > 0) return value
   console.error(`invalid ${name}="${raw}": want a finite number greater than 0`)
-  process.exit(1)
+  return process.exit(1)
 }

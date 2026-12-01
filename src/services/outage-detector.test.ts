@@ -120,7 +120,7 @@ describe('OutageDetector', () => {
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(2)
-    expect(rows.map((r) => r.scope).sort()).toEqual(['gateway', 'wan'])
+    expect(rows.map((r) => r.scope).toSorted()).toEqual(['gateway', 'wan'])
   })
 
   test('restart recovery: reloading an open outage from the DB extends rather than duplicates it', () => {

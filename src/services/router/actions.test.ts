@@ -75,6 +75,8 @@ function destructiveNameOffenders(name: string, source: string): string[] {
   return offenders
 }
 
+const catches = (code: string) => destructiveNameOffenders('probe.ts', code).length > 0
+
 describe('the write whitelist', () => {
   /**
    * The rule this enforces is not a style preference. `/js/gdprProxy.js` routes
@@ -101,7 +103,6 @@ describe('the write whitelist', () => {
   })
 
   it('the destructive-name check catches every literal form', () => {
-    const catches = (code: string) => destructiveNameOffenders('probe.ts', code).length > 0
     expect(catches("const a = 'ACT_FACTORY_RESET'")).toBe(true)
     expect(catches('const a = "ACT_FACTORY_RESET"')).toBe(true)
     expect(catches('const a = `ACT_FACTORY_RESET`')).toBe(true)
@@ -127,7 +128,7 @@ describe('the write whitelist', () => {
     // Wire values, not the firmware's identifier names for them: the device's
     // own gdprProxy.js declares `var ACT_OP_PPP_CONN = "ACT_PPP_CONN"`, and
     // sending the identifier gets HTTP 200 with errorcode 1.
-    expect([...found].sort()).toEqual([
+    expect([...found].toSorted()).toEqual([
       'ACT_DHCP_RENEW',
       'ACT_PPP_CONN',
       'ACT_PPP_DISCONN',
@@ -156,6 +157,13 @@ describe('NullExecutor', () => {
     })
   })
 })
+
+const withKnown = (fake: FakeClient, last: KnownWan | null) =>
+  new LiveExecutor(
+    asClient(fake),
+    () => Promise.resolve(),
+    () => last,
+  )
 
 describe('LiveExecutor.reconnect', () => {
   it('bounces PPP using the connection stack, not the interface stack', async () => {
@@ -227,12 +235,6 @@ describe('LiveExecutor.reconnect', () => {
       connStatusV6: 'Disconnected',
     }))
     const known: KnownWan = { name: 'ipoe_ptm_0_0_d', stack: '3,0,0,0,0,0' }
-    const withKnown = (fake: FakeClient, last: KnownWan | null) =>
-      new LiveExecutor(
-        asClient(fake),
-        () => Promise.resolve(),
-        () => last,
-      )
 
     it('acts on the row matching the last known connection by name and stack', async () => {
       const fake = new FakeClient(allDown)
@@ -451,10 +453,12 @@ describe('LiveExecutor.reconnect partial failure', () => {
   })
 })
 
+const noop = () => {}
+
 describe('the router lock', () => {
   it('keeps an action and a poll from interleaving', async () => {
     const order: string[] = []
-    let release: () => void = () => {}
+    let release: () => void = noop
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })

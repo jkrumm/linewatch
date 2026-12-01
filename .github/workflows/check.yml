@@ -1,6 +1,6 @@
 # One package: the API, collector and scripts at the repo root.
 #   - `oxfmt --check` (root `bun run format:check`) covers the API, collector and scripts;
-#     `.oxfmtrc.json` ignores docs, JSON/YAML and generated files.
+#     `oxfmt.config.ts` ignores docs, JSON/YAML and generated files.
 
 name: check
 on:

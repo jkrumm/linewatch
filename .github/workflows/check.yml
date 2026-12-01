@@ -8,9 +8,12 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # macOS, not ubuntu. This is not a preference — AGENTS.md's first line is "Mac mini only", and
@@ -20,15 +23,9 @@ jobs:
   # two tests fail for a reason that says nothing about the code. Seeded as ubuntu and caught on
   # the first CI run, which is the point of having one.
   api:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.3
-      - run: bun install --frozen-lockfile
-      - run: bun run format:check
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun test ./src ./collector ./scripts
+    # basalt-server's reusable check: checkout, Bun from `packageManager`, frozen install, `make check`.
+    # The sha is a commit on basalt-server master (2026-12-01), never a branch or a pull request head.
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@2b4967d2bc7930d065376ba8b0ec74fa48ddce83
+    with:
+      runs-on: '"macos-26"'
+      timeout-minutes: 15

@@ -1,17 +1,24 @@
 import { Elysia } from 'elysia'
 import { z } from 'zod'
-import { config } from '../config.js'
 
-export const healthRoute = new Elysia().get(
-  '/health',
-  () => ({ status: 'ok' as const, sha: config.sha }),
-  {
-    response: z.object({ status: z.literal('ok'), sha: z.string().nullable() }),
+const healthBody = z.object({
+  status: z.enum(['ok', 'degraded', 'draining']),
+  version: z.string(),
+  reasons: z.array(z.string()),
+})
+
+/**
+ * `/health` answers what the process lifecycle holds in memory (basalt-server/lifecycle): 200
+ * while it serves, 503 once a signal has started the drain. `respond` is
+ * `lifecycle.health.response`; the route knows nothing else about it.
+ */
+export const healthRoute = (respond: () => Response) =>
+  new Elysia().get('/health', () => respond(), {
+    response: { 200: healthBody, 503: healthBody },
     detail: {
       tags: ['System'],
       summary: 'Liveness probe',
       description:
-        'Returns `{ status: "ok", sha }` if the process is up. `sha` is the commit the running release was built from (`make deploy`, `make version`), null outside a release. No auth required. Also used by the rollback container\'s healthcheck.',
+        "Returns `{ status, version, reasons }`: 200 with `ok` or `degraded`, 503 with `draining` once the process was told to stop. `version` is the commit the running release was built from (`make deploy`, `make version`), `unknown` outside a release. No auth required. Also used by the rollback container's healthcheck.",
     },
-  },
-)
+  })

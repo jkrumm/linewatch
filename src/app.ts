@@ -12,7 +12,7 @@ import { routerRoutes } from './routes/router.js'
 import { routerActionRoutes } from './routes/router-actions.js'
 
 /** The composition root of the HTTP surface: every route, the OpenAPI document, the error log. */
-export function createApp() {
+export function createApp(deps: { health: () => Response }) {
   return new Elysia()
     .use(
       openapi({
@@ -57,7 +57,7 @@ export function createApp() {
     .onError(({ error }) => {
       console.error('[error]', error)
     })
-    .use(healthRoute)
+    .use(healthRoute(deps.health))
     .use(probesRoutes)
     .use(statusRoute)
     .use(outagesRoutes)

@@ -240,7 +240,7 @@ deploy: env speedtest-install ## THE deploy: release origin/master (never this t
 	@lockf -t 600 "$(DB_DIR)/.deploy.lock" bun scripts/deploy.ts
 
 version: ## The commit sha serving :7731 (read-only; non-zero when nothing answers or it is no release)
-	@BODY=$$(curl -fsS --max-time 5 http://127.0.0.1:7731/health) && printf '%s' "$$BODY" | jq -er '.sha // empty'
+	@BODY=$$(curl -fsS --max-time 5 http://127.0.0.1:7731/health) && printf '%s' "$$BODY" | jq -er '.version // .sha // empty'
 
 up: app-start ## Start the installed release again after `make down` (releases nothing; that is `make deploy`)
 

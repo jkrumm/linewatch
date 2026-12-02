@@ -64,7 +64,8 @@ describe('process smoke', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       status: 'ok',
-      sha: '0123456789abcdef0123456789abcdef01234567',
+      version: '0123456789abcdef0123456789abcdef01234567',
+      reasons: [],
     })
   })
 

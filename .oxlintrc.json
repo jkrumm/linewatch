@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  "extends": ["./node_modules/basalt-server/oxlint.json"],
   // drizzle-kit output, generated
   "ignorePatterns": ["drizzle/**"],
   "rules": {
@@ -14,6 +14,28 @@
     "typescript/consistent-return": "off"
   },
   "overrides": [
+    // The edge folder is named routes, not http: Elysia stays here (and in app.ts). An override replaces the rule's whole list, so the telemetry ban is restated.
+    {
+      "files": ["src/routes/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@opentelemetry/",
+                "message": "Telemetry comes from basalt-server: import trace, metrics and logs from basalt-server/telemetry, not an @opentelemetry/* package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // The log is stdout: launchd holds it as StandardOutPath and collector/app.ts bounds it in place. There is no logger module to confine console to, so the files that write the log lines say so here.
+    {
+      "files": ["src/app.ts", "src/export/**", "src/services/**", "collector/**"],
+      "rules": { "no-console": "off" }
+    },
     {
       "files": ["**/*.test.ts"],
       "rules": {

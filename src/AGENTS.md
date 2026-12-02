@@ -56,7 +56,9 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
   `src/db/client.ts` migrates as a side effect of being imported, not from a
   statement in `src/index.ts`: ES imports are evaluated before any statement in the
   importing module's body, so a `runMigrations()` call at the top of `index.ts`
-  still runs *after* `services/outage-detector-instance.ts`, which queries at module
+  would still run *after* `services/outage-detector-instance.ts`, which queries at module
   scope. On a fresh database that ordering crashed the process with `no such table:
   outage`, and the test suite missed it because tests use a pre-migrated DB. Keep
-  migration an invariant of importing the client.
+  migration an invariant of importing the client. `index.ts` therefore imports the client
+  in its `migrations` boot step and everything that queries (`app.ts`, the schedules) in
+  the steps after it; `boot.test.ts` runs that order against a fresh database.

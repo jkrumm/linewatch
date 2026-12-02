@@ -64,7 +64,7 @@ else — nothing on the mini starts the container.
 
 ## Validate
 
-`make check` (tool pin compare, format, lint, typecheck, `bun test`). Lint, format keys and the tsconfig extend `basalt-config` (exact version in `package.json`, with the four tool versions it pins; the lint step runs type-aware at zero warnings). `.oxlintrc.json` names each rule this repo turns off and why (one inline `oxlint-disable` stays in `src/index.ts`, for the side-effect import that migrates the schema); `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `bun install`
+`make check` (tool pin compare, format, lint, typecheck, `bun test`). Lint, format keys and the tsconfig extend `basalt-config` (exact version in `package.json`, with the four tool versions it pins; the lint step runs type-aware at zero warnings). `.oxlintrc.json` names each rule this repo turns off and why; `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `bun install`
 at the root first, or `make check` dies on `tsc: command not found` (exit 127). The ping parser is tested against real
 macOS `ping` output fixtures — including the 100%-loss case, where `ping` **exits
 non-zero and prints no round-trip summary line**. That is a valid measurement,

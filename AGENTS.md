@@ -62,9 +62,13 @@ else — nothing on the mini starts the container.
 - This is a public repo: no real MAC, hostname, ISP name, city, public IP or
   credential in tracked files, fixtures and tests included.
 
+## Server package
+
+The API process runs on `basalt-server` 1.0 (lifecycle, telemetry, doctor, lint preset); the pinned Elysia 1 stays until its own move, which is why doctor's `pin` rule is allowed in `package.json`. `src/index.ts` is the boot order and registers the drain; `/health` answers the lifecycle body (`status`, `version`, `reasons`). `startTelemetry` is the server's own spans and `process.uptime`; the line's measurements leave through `src/export/`, which is product data and stays hand-rolled. The collector, heartbeat and watchdog in `collector/` are separate processes with their own signal handling, allowed by reason.
+
 ## Validate
 
-`make check` (tool pin compare, format, lint, typecheck, `bun test`). Format keys and the tsconfig extend `basalt-config`, and lint extends `basalt-server/oxlint.json` on top of its base (exact versions in `package.json`, with the four tool versions `basalt-config` pins; the lint step runs type-aware at zero warnings). Elysia is imported only in `src/app.ts` and `src/routes/` (the edge folder, by override). `.oxlintrc.json` names each rule this repo turns off and why; `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `bun install`
+`make check` (tool pin compare, `basalt-server doctor`, format, lint, typecheck, `bun test` with the coverage floor in `bunfig.toml`). Format keys and the tsconfig extend `basalt-config`, and lint extends `basalt-server/oxlint.json` on top of its base (exact versions in `package.json`, with the four tool versions `basalt-config` pins; the lint step runs type-aware at zero warnings). Elysia is imported only in `src/app.ts` and `src/routes/` (the edge folder, by override). `.oxlintrc.json` names each rule this repo turns off and why; `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `bun install`
 at the root first, or `make check` dies on `tsc: command not found` (exit 127). The ping parser is tested against real
 macOS `ping` output fixtures — including the 100%-loss case, where `ping` **exits
 non-zero and prints no round-trip summary line**. That is a valid measurement,

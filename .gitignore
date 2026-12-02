@@ -1,4 +1,6 @@
 node_modules
+# bun test --coverage (lcov)
+coverage
 
 # Vestigial since the database left the repo (2026-07-30 into a Docker volume, 2026-11-14
 # onto ~/.local/share/linewatch) — holds at most the old MOVED-TO-DOCKER-VOLUME marker (docs/storage.md). Nothing here is

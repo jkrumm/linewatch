@@ -2,3 +2,10 @@
 exact = true
 # The release-age hold is bun's global setting, not this repo's. basalt-config and basalt-server are published by the owner's own pipeline, so they alone are exempt from that hold.
 minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
+
+[test]
+coverage = true
+coverageReporter = ["text", "lcov"]
+coverageSkipTestFiles = true
+# The floor is each column's lowest file today (lines: collector/log-rotate.ts 24.05 %, functions: src/export/index.ts and src/services/speedtest-runner.ts 33.33 %), rounded down. It only rises.
+coverageThreshold = { lines = 0.24, functions = 0.33 }

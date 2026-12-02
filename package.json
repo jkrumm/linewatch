@@ -32,5 +32,13 @@
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2"
+  },
+  "basaltServer": {
+    "doctor": {
+      "allow": {
+        "local-signals": "collector/ holds the collector, heartbeat and watchdog: separate launchd processes, not the server, with their own signal handling",
+        "pin": "Elysia 2 move pending"
+      }
+    }
   }
 }

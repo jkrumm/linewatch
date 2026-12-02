@@ -1,4 +1,4 @@
 [install]
 exact = true
-# The release-age hold is bun's global setting, not this repo's. basalt-config is published by the owner's own pipeline, so it alone is exempt from that hold.
-minimumReleaseAgeExcludes = ["basalt-config"]
+# The release-age hold is bun's global setting, not this repo's. basalt-config and basalt-server are published by the owner's own pipeline, so they alone are exempt from that hold.
+minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]

@@ -41,6 +41,8 @@
  * imports, no src/config.ts, nothing that pulls in elysia/drizzle/zod.
  */
 
+import { spawnBounded } from './bounded-spawn.js'
+
 /** What one `ifconfig` read said. `unknown` is a missed sample, not a state. */
 export type LinkStatus = 'active' | 'inactive' | 'unknown'
 
@@ -126,8 +128,8 @@ const MAX_BUFFERED_TRANSITIONS = 120
 
 /**
  * A wedged `ifconfig` must not hold a tick open forever. Generous relative to
- * the 1.71 ms this actually takes; the in-flight guard below is what keeps
- * spawns from piling up in the meantime.
+ * the 1.71 ms this actually takes; the in-flight guard in the sampler and the
+ * unreaped guard in readIfconfigStatus keep spawns from piling up in the meantime.
  */
 const SPAWN_TIMEOUT_MS = 2000
 
@@ -140,6 +142,9 @@ const intervalScheduler: TickScheduler = {
   },
 }
 
+/** The promise of the last ifconfig killed at its deadline, while it is still unreaped. */
+let unreaped: Promise<number> | null = null
+
 /**
  * `ifconfig <if>` → its status line, or `unknown` on every failure path: spawn
  * error, timeout, an interface that has gone away, output that parses to
@@ -148,19 +153,23 @@ const intervalScheduler: TickScheduler = {
  * parser ignores ping's (see collector/probe.ts): output is the measurement.
  */
 async function readIfconfigStatus(iface: string): Promise<LinkStatus> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+  // A timed-out ifconfig that is still alive is never forked over: its tick is a
+  // missed sample, and the sampler resumes once that child is reaped.
+  if (unreaped !== null) return 'unknown'
   try {
-    const proc = Bun.spawn(['ifconfig', iface], { stdout: 'pipe', stderr: 'ignore' })
-    // `stderr: 'ignore'` rather than 'pipe', same as vantage.ts's runCommand:
-    // an unread pipe can wedge a chatty command and nothing here reads it.
-    timer = setTimeout(() => proc.kill(), SPAWN_TIMEOUT_MS)
-    const stdout = await new Response(proc.stdout).text()
-    await proc.exited
+    const { stdout, timedOut, reaped } = await spawnBounded(['ifconfig', iface], SPAWN_TIMEOUT_MS)
+    // A wedged ifconfig is a missed sample, not a state: its partial output is not read.
+    if (timedOut) {
+      const clear = (): void => {
+        unreaped = null
+      }
+      unreaped = reaped
+      reaped.then(clear, clear)
+      return 'unknown'
+    }
     return parseIfconfigStatus(stdout)
   } catch {
     return 'unknown'
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
   }
 }
 

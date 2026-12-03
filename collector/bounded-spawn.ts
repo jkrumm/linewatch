@@ -16,18 +16,30 @@
 export interface BoundedResult {
   stdout: string
   timedOut: boolean
+  /** Settles when the child has exited. After a timeout it can stay pending: a child stuck in the kernel is never reaped. */
+  reaped: Promise<number>
 }
 
 export async function spawnBounded(args: string[], timeoutMs: number): Promise<BoundedResult> {
+  // `stderr: 'ignore'` rather than 'pipe': an unread pipe can wedge a chatty
+  // child, and nothing here reads it.
   const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
-  let timedOut = false
-  const timer = setTimeout(() => {
-    timedOut = true
-    proc.kill('SIGKILL')
-  }, timeoutMs)
+  // Past the deadline the output is abandoned, not awaited: a grandchild that
+  // inherited stdout keeps the pipe open after the kill, and a child stuck in
+  // the kernel never exits, so neither the pipe nor exited may be waited on.
+  const finished: Promise<BoundedResult> = Promise.all([
+    new Response(proc.stdout).text(),
+    proc.exited,
+  ]).then(([stdout]) => ({ stdout, timedOut: false, reaped: proc.exited }))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<BoundedResult>((resolve) => {
+    timer = setTimeout(() => {
+      proc.kill('SIGKILL')
+      resolve({ stdout: '', timedOut: true, reaped: proc.exited })
+    }, timeoutMs)
+  })
   try {
-    const [stdout] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-    return { stdout, timedOut }
+    return await Promise.race([finished, deadline])
   } finally {
     clearTimeout(timer)
   }

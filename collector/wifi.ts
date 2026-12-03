@@ -360,7 +360,7 @@ function measureReachability(
  * The raw stdout never leaves this module — it holds MAC addresses and every
  * neighbour network name, so it is not logged, spooled or stored anywhere.
  */
-async function runCommand(
+export async function runCommand(
   args: string[],
   timeoutMs: number,
   report: (event: string, fields?: Record<string, unknown>) => void,
@@ -370,13 +370,20 @@ async function runCommand(
     // `stderr: 'ignore'` rather than 'pipe', same as vantage.ts: an unread pipe
     // can wedge a chatty command and nothing here reads it.
     const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
-    timer = setTimeout(() => {
-      report('wifi.command_timeout', { command: args[0], timeoutMs })
-      proc.kill()
-    }, timeoutMs)
-    const stdout = await new Response(proc.stdout).text()
-    await proc.exited
-    return stdout
+    const output = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(
+      ([stdout]) => stdout,
+    )
+    // Past the deadline the child is SIGKILLed and its output is abandoned: a
+    // grandchild that inherited stdout keeps the pipe open after the kill, and
+    // a child stuck in the kernel never exits, so neither may be waited on.
+    const deadline = new Promise<string>((resolve) => {
+      timer = setTimeout(() => {
+        report('wifi.command_timeout', { command: args[0], timeoutMs })
+        proc.kill('SIGKILL')
+        resolve('')
+      }, timeoutMs)
+    })
+    return await Promise.race([output, deadline])
   } catch (err) {
     report('wifi.command_error', {
       command: args[0],

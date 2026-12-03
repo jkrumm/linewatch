@@ -618,7 +618,7 @@ export async function captureVantage(options: CaptureVantageOptions): Promise<Va
  * failing is still a measurement, and one that failed silently is handled by
  * the parsers returning nulls.
  */
-async function runCommand(
+export async function runCommand(
   args: string[],
   timeoutMs: number,
   report: (event: string, fields?: Record<string, unknown>) => void,
@@ -628,13 +628,20 @@ async function runCommand(
     const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
     // `stderr: 'ignore'` rather than 'pipe': an unread pipe can wedge a chatty
     // command, and nothing here needs its stderr.
-    timer = setTimeout(() => {
-      report('vantage.command_timeout', { command: args[0], timeoutMs })
-      proc.kill()
-    }, timeoutMs)
-    const stdout = await new Response(proc.stdout).text()
-    await proc.exited
-    return stdout
+    const output = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(
+      ([stdout]) => stdout,
+    )
+    // Past the deadline the child is SIGKILLed and its output is abandoned: a
+    // grandchild that inherited stdout keeps the pipe open after the kill, and
+    // a child stuck in the kernel never exits, so neither may be waited on.
+    const deadline = new Promise<string>((resolve) => {
+      timer = setTimeout(() => {
+        report('vantage.command_timeout', { command: args[0], timeoutMs })
+        proc.kill('SIGKILL')
+        resolve('')
+      }, timeoutMs)
+    })
+    return await Promise.race([output, deadline])
   } catch (err) {
     report('vantage.command_error', {
       command: args[0],

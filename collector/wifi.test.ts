@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseAirportInfo, type WifiSampleInput } from './wifi.js'
+import { parseAirportInfo, runCommand, type WifiSampleInput } from './wifi.js'
 
 /**
  * Fixtures follow the structure of this Mac mini's real `system_profiler
@@ -342,5 +342,22 @@ Request timeout for icmp_seq 1
       rttMedMs: 9.99,
       lossPct: 0,
     })
+  })
+})
+
+describe('runCommand', () => {
+  test('gives up at the deadline when a grandchild keeps stdout open after the kill', async () => {
+    const events: string[] = []
+    const started = Date.now()
+    const out = await runCommand(['sh', '-c', 'sleep 10 & echo partial; wait'], 200, (event) =>
+      events.push(event),
+    )
+    expect(out).toBe('')
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(events).toEqual(['wifi.command_timeout'])
+  })
+
+  test('returns the stdout of a command that finishes in time', async () => {
+    expect(await runCommand(['sh', '-c', 'echo hello'], 5000, () => {})).toBe('hello\n')
   })
 })

@@ -10,6 +10,7 @@ import {
   parseLinkState,
   parseServiceOrder,
   parseSupportedMedia,
+  runCommand,
   type Vantage,
 } from './vantage.js'
 
@@ -770,5 +771,22 @@ describe('captureVantage', () => {
     expect(vantage.pathIf).toBe('en0')
     expect(vantage.gatewayAddr).toBe('192.168.1.1')
     expect(vantage.pathClass).not.toBeNull()
+  })
+})
+
+describe('runCommand', () => {
+  test('gives up at the deadline when a grandchild keeps stdout open after the kill', async () => {
+    const events: string[] = []
+    const started = Date.now()
+    const out = await runCommand(['sh', '-c', 'sleep 10 & echo partial; wait'], 200, (event) =>
+      events.push(event),
+    )
+    expect(out).toBe('')
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(events).toEqual(['vantage.command_timeout'])
+  })
+
+  test('returns the stdout of a command that finishes in time', async () => {
+    expect(await runCommand(['sh', '-c', 'echo hello'], 5000, () => {})).toBe('hello\n')
   })
 })

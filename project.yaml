@@ -8,6 +8,28 @@ deploy:
   hold: 0m # `make deploy` returns only after the new release serves, so nothing is left to wait out
 ship:
   - { via: push }
+hygiene:
+  holds: # versions the refresh cannot take yet; drop an entry once the repo is past it
+    - {
+        name: elysia,
+        version: '2.0.0-rc.5',
+        reason: "the Elysia 2 move is its own work (spike S4, Issue 4425), gated on the reference app's seven days; not a dependency bump",
+      }
+    - {
+        name: oxlint-tsgolint,
+        version: '7.0.2009',
+        reason: 'basalt-config 1.1.0 pins 7.0.2008 and make check compares the pins; moves with a basalt-config release',
+      }
+    - {
+        name: oxfmt,
+        version: '0.81.0',
+        reason: 'basalt-config 1.1.0 pins 0.80.0; moves with a basalt-config release',
+      }
+    - {
+        name: oxlint,
+        version: '1.96.0',
+        reason: 'basalt-config 1.1.0 pins 1.95.0; moves with a basalt-config release',
+      }
 signals:
   github:
     author: jkrumm

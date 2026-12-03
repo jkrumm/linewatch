@@ -26,7 +26,9 @@ import { median, stddev } from '../src/lib/stats.js'
 import { positiveNumberFromEnv } from './env.js'
 import { createLinkSampler, type LinkSampler, type LinkTransition } from './link-sampler.js'
 import { DEFAULT_LOG_MAX_BYTES, inspectRotation, rotateLogIfNeeded } from './log-rotate.js'
+import { spawnBounded } from './bounded-spawn.js'
 import { parsePingOutput, type PingResult } from './ping-parser.js'
+import { pingDeadlineMs, withDeadline } from './probe-deadline.js'
 import { createSpool, SPOOL_MAX_LINES, type PostResult } from './spool.js'
 import { captureVantage, type Vantage } from './vantage.js'
 import { captureWifi, type WifiSampleInput } from './wifi.js'
@@ -292,18 +294,19 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
     '-i',
     String(config.pingIntervalSeconds),
     '-W',
-    '1000',
+    String(PING_WAIT_MS),
     target.addr,
   ]
+  const deadlineMs = pingDeadlineMs(config.pingCount, config.pingIntervalSeconds, PING_WAIT_MS)
   let stdout = ''
   try {
-    const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'pipe' })
-    const [out] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    stdout = out
+    const bounded = await spawnBounded(args, deadlineMs)
+    // Killed at the deadline: a wedged ping, not a slow one. Its partial output has no summary line.
+    if (bounded.timedOut) {
+      log('ping.deadline', { target: target.name, deadlineMs })
+      return null
+    }
+    stdout = bounded.stdout
   } catch (err) {
     log('ping.spawn_error', {
       target: target.name,
@@ -339,10 +342,13 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
   }
 }
 
+/** `ping -W`: how long a reply may take after the last send. */
+const PING_WAIT_MS = 1000
+
 /** Cycles run since start, the counter the Wi-Fi cadence is measured against. */
 let cycleCount = 0
 
-async function runCycle(): Promise<Batch> {
+async function runCycle(signal: AbortSignal): Promise<Batch> {
   const ts = Date.now()
   // The first cycle samples (0 % N === 0), so a freshly started collector puts
   // a wifi_sample row on record within one cycle rather than five minutes.
@@ -383,6 +389,9 @@ async function runCycle(): Promise<Batch> {
   if (wifi !== null) log('wifi', { ...wifi })
 
   const samples = measured.filter((sample): sample is TargetSample => sample !== null)
+
+  // Past its deadline the live cycle owns the sampler: stand down before draining or retargeting.
+  if (signal.aborted) throw new Error('cycle abandoned past its deadline')
 
   // Drained after the pings and *before* the retarget below, so the seconds it
   // reports belong to the interface that actually carried this cycle rather
@@ -596,9 +605,13 @@ async function main(): Promise<void> {
     rotateLogIfNeeded({ logPath: config.logPath, maxBytes: config.logMaxBytes, report: log })
     // An unexpected throw costs this cycle, never the process: under launchd
     // KeepAlive a crash here would restart-loop on the same poisoned input.
+    // A cycle past one interval is dropped and logged; its pings are bounded on their own, so this
+    // catches only what is not, and the next interval runs.
+    const cycleDeadlineMs = config.probeCycleSeconds * 1000
     try {
-      const batch = await runCycle()
-      await processCycle(batch)
+      const cycle = await withDeadline(runCycle, cycleDeadlineMs)
+      if (cycle.done) await processCycle(cycle.value)
+      else log('cycle.deadline', { deadlineMs: cycleDeadlineMs })
     } catch (err) {
       log('cycle.error', {
         error: err instanceof Error ? err.message : String(err),

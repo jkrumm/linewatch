@@ -54,3 +54,10 @@ jobrun's deadline does not fit: every `ping` goes through `spawnBounded`
 (`collector/bounded-spawn.ts`), and a tick past `LINEWATCH_WATCHDOG_TICK_DEADLINE_MS`
 pushes `down` to its own monitor and exits for KeepAlive to restart. A new external
 call in either pusher needs its own deadline.
+
+**The probe is bounded the same way.** Each `ping` runs under `spawnBounded` with
+`pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline`
+and the target goes unmeasured. Each cycle runs under `withDeadline` at one probe interval
+(`collector/probe-deadline.ts`); a cycle past it is logged `cycle.deadline`, its signal is aborted, and
+it stands down before touching the link sampler, so the next interval runs. `spawnBounded` is tested with
+a real never-exiting `sleep`; `withDeadline` with a promise that never settles.

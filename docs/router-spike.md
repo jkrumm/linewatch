@@ -5,7 +5,7 @@ Reverse-engineering spike against the home router (2026-07-30), folded in from a
 
 Produced by `discover.ts` against the live unit on 2026-07-30, ~14:35–15:05 local.
 Every line here is from a real response, not from documentation or inference.
-Raw (redacted) dumps: `/tmp/lw-oid-discovery-full.jsonl`.
+Raw (redacted) dumps: `/tmp/lw-oid-discovery.jsonl`.
 
 585 self-named `DEV2_*` OIDs exist in `oid_str.js` (not 401). 21 of the 21 curated
 candidates returned data; the QoS-adjacent and GPON families mostly error out.

@@ -314,7 +314,7 @@ trains the reader to ignore it.
 
 ```bash
 grep -rn "if (!hasValidBearer" src/ | tee /dev/stderr | wc -l
-grep -n "routes that write to the historical record" AGENTS.md
+grep -n "routes that write to the historical record" src/AGENTS.md
 ```
 
 The `grep` is authoritative; AGENTS.md follows it, never the reverse.

@@ -18,9 +18,14 @@ afterEach(() => {
 
 describe('heartbeat.ts with a hung API', () => {
   test('fails the API check at its timeout and still pushes `down` naming it', async () => {
-    const hung = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) })
+    const hung = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Promise<Response>(() => {}),
+    })
     const pushes: URL[] = []
     const kuma = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: (request) => {
         pushes.push(new URL(request.url))
@@ -52,8 +57,12 @@ describe('heartbeat.ts with a hung API', () => {
 })
 
 async function exitCodeWithKuma(kumaFetch: () => Response | Promise<Response>): Promise<number> {
-  const hung = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) })
-  const kuma = Bun.serve({ port: 0, fetch: kumaFetch })
+  const hung = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Promise<Response>(() => {}),
+  })
+  const kuma = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: kumaFetch })
   servers.push(hung, kuma)
   const proc = Bun.spawn(['bun', 'run', SCRIPT], {
     stdout: 'pipe',

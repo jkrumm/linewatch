@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@elysia/openapi": "2.0.0-rc.1",
-    "basalt-server": "1.11.0",
+    "basalt-server": "1.13.0",
     "croner": "11.0.1",
     "drizzle-orm": "0.45.4",
     "elysia": "2.0.0-rc.5",

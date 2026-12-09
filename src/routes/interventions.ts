@@ -61,6 +61,20 @@ const InterventionBody = z.object({
 
 export const interventionsRoutes = new Elysia().post(
   '/api/interventions',
+  {
+    body: InterventionBody,
+    response: {
+      200: z.object({ ok: z.literal(true), id: z.number().int().nullable(), ts: z.number().int() }),
+      401: z.string(),
+    },
+    detail: {
+      tags: ['Events'],
+      summary: 'Record a manual intervention',
+      description:
+        'Writes an `event` row of kind `intervention` so a manual action can be correlated with the recovery it caused. `ts` defaults to now.',
+      security: [{ BearerAuth: [] }],
+    },
+  },
   ({ body, headers, status }) => {
     if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
 
@@ -86,19 +100,5 @@ export const interventionsRoutes = new Elysia().post(
       .all()
 
     return { ok: true as const, id: inserted[0]?.id ?? null, ts }
-  },
-  {
-    body: InterventionBody,
-    response: {
-      200: z.object({ ok: z.literal(true), id: z.number().int().nullable(), ts: z.number().int() }),
-      401: z.string(),
-    },
-    detail: {
-      tags: ['Events'],
-      summary: 'Record a manual intervention',
-      description:
-        'Writes an `event` row of kind `intervention` so a manual action can be correlated with the recovery it caused. `ts` defaults to now.',
-      security: [{ BearerAuth: [] }],
-    },
   },
 )

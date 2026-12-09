@@ -132,32 +132,6 @@ const HostSchema = z.object({
 
 export const routerRoutes = new Elysia().get(
   '/api/router',
-  () => {
-    const collectorHostIp = resolveCollectorHostIp({
-      db,
-      override: routerConfig.collectorHostIpOverride,
-    })
-    const snapshot = readRouterSnapshot(db, {
-      collectorHostIp,
-      staleAfterMs: routerConfig.staleAfterMs,
-    })
-    return {
-      pollerEnabled: routerConfig.enabled,
-      writeEnabled: getRouterExecutor().capability === 'live',
-      disabledReason: routerConfig.disabledReason,
-      configWarning: routerConfig.configWarning,
-      collectorHostIp,
-      pollIntervalMs: routerConfig.pollIntervalMs,
-      now: snapshot.now,
-      staleAfterMs: snapshot.staleAfterMs,
-      line: snapshot.line,
-      wanConnection: snapshot.wanConnection,
-      wan: snapshot.wan,
-      lan: snapshot.lan,
-      collectorHost: snapshot.collector,
-      ports: snapshot.ports,
-    }
-  },
   {
     response: z.object({
       pollerEnabled: z.boolean(),
@@ -185,5 +159,31 @@ export const routerRoutes = new Elysia().get(
       description:
         'Most recent carrier-side line sample, WAN/LAN throughput, the router-side view of the collector host — presence, medium and activity for `collectorHostIp`, with no device name, which this repo does not store — and every LAN port from the latest poll. Each part comes from its own latest row and carries its own `observedAt`/`ageMs`/`stale`: a poll where one OID was refused writes some tables and not others, `wanConnection` is the WAN session (established, for how long, last dial error); `wan` is throughput on the interface under it, and the two fail independently. `stale: true` means the value is older than `staleAfterMs` (two poll intervals) and describes the past, not now — it is never silently substituted for a current reading. Disagreements between this and the host-side `probe_cycle` vantage are materialised into `GET /api/events` as `link_change` at poll time, not recomputed here.',
     },
+  },
+  () => {
+    const collectorHostIp = resolveCollectorHostIp({
+      db,
+      override: routerConfig.collectorHostIpOverride,
+    })
+    const snapshot = readRouterSnapshot(db, {
+      collectorHostIp,
+      staleAfterMs: routerConfig.staleAfterMs,
+    })
+    return {
+      pollerEnabled: routerConfig.enabled,
+      writeEnabled: getRouterExecutor().capability === 'live',
+      disabledReason: routerConfig.disabledReason,
+      configWarning: routerConfig.configWarning,
+      collectorHostIp,
+      pollIntervalMs: routerConfig.pollIntervalMs,
+      now: snapshot.now,
+      staleAfterMs: snapshot.staleAfterMs,
+      line: snapshot.line,
+      wanConnection: snapshot.wanConnection,
+      wan: snapshot.wan,
+      lan: snapshot.lan,
+      collectorHost: snapshot.collector,
+      ports: snapshot.ports,
+    }
   },
 )

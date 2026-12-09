@@ -309,24 +309,6 @@ function ingestCycle(body: IngestBodyT) {
 
 export const probesRoutes = new Elysia().post(
   '/api/probes',
-  ({ body, headers, status }) => {
-    if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
-
-    // One transaction for the whole cycle. Without it a failure after the
-    // sample insert left the samples committed, so the collector's replay hit
-    // the `existing` check and returned `skipped` — the vantage, link
-    // events, Wi-Fi sample and outage transition were lost for good. Every
-    // writer here shares the one SQLite connection, so the detector's own
-    // writes join this transaction.
-    try {
-      return db.transaction(() => ingestCycle(body))
-    } catch (err) {
-      // The detector's in-memory `open` map was advanced by writes that just
-      // rolled back; rebuild it from what is actually committed.
-      outageDetector.load()
-      throw err
-    }
-  },
   {
     body: IngestBody,
     response: {
@@ -354,5 +336,23 @@ export const probesRoutes = new Elysia().post(
         "Batch ingest from the native collector: one cycle timestamp plus one sample per target, plus an optional `cycle` object recording what the cycle measured *through* (interface, path class, negotiated link, the NIC ceiling, gateway, DHCP lease start, NIC error counters). Idempotent — replaying an already-ingested `ts` is a no-op (`skipped: true`), and `probe_cycle.ts` is UNIQUE so a replayed vantage cannot duplicate either. `cycleStored` reports whether the vantage actually landed: an API predating a `cycle` field parses the batch leniently, drops what it does not know and still answers 200, which once discarded 106 consecutive real vantages while every POST looked healthy. Feeds the outage state machine and materialises `link_change` events — both from the 30 s vantage diff and from the optional `linkEvents` array, the sub-cycle transitions the collector's 1 Hz link sampler observed during the cycle. An absent or empty `linkEvents` means no transition longer than that sampling resolution was seen, never that the link was stable; `cycle.linkWatchS` is what says how much of the cycle was watched at all. The optional `wifi` object is the radio state of an alternate radio path currently attached, sampled every 10th cycle (5 min) because `system_profiler` costs ~4.8 s — it is written to `wifi_sample` with `onConflictDoNothing` on its UNIQUE `ts`, and it deliberately carries no SSID, BSSID or MAC.",
       security: [{ BearerAuth: [] }],
     },
+  },
+  ({ body, headers, status }) => {
+    if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
+
+    // One transaction for the whole cycle. Without it a failure after the
+    // sample insert left the samples committed, so the collector's replay hit
+    // the `existing` check and returned `skipped` — the vantage, link
+    // events, Wi-Fi sample and outage transition were lost for good. Every
+    // writer here shares the one SQLite connection, so the detector's own
+    // writes join this transaction.
+    try {
+      return db.transaction(() => ingestCycle(body))
+    } catch (err) {
+      // The detector's in-memory `open` map was advanced by writes that just
+      // rolled back; rebuild it from what is actually committed.
+      outageDetector.load()
+      throw err
+    }
   },
 )

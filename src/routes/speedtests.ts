@@ -21,6 +21,23 @@ const summarize = (values: number[]) => ({
 
 export const speedtestsRoutes = new Elysia().get(
   '/api/speedtests/summary',
+  {
+    query: z.object({
+      days: z.coerce.number().int().min(1).max(365).default(7).optional(),
+    }),
+    response: z.object({
+      days: z.number().int(),
+      count: z.number().int(),
+      download: DirectionSummarySchema,
+      upload: DirectionSummarySchema,
+    }),
+    detail: {
+      tags: ['Speed Tests'],
+      summary: 'Rolling speed-test summary',
+      description:
+        'p50/p95/best/worst download and upload (Mbps) over successful runs in the last `days` (default 7).',
+    },
+  },
   ({ query }) => {
     const days = query.days ?? 7
     const since = Date.now() - days * 24 * 60 * 60 * 1000
@@ -39,22 +56,5 @@ export const speedtestsRoutes = new Elysia().get(
       download: summarize(downloads),
       upload: summarize(uploads),
     }
-  },
-  {
-    query: z.object({
-      days: z.coerce.number().int().min(1).max(365).default(7).optional(),
-    }),
-    response: z.object({
-      days: z.number().int(),
-      count: z.number().int(),
-      download: DirectionSummarySchema,
-      upload: DirectionSummarySchema,
-    }),
-    detail: {
-      tags: ['Speed Tests'],
-      summary: 'Rolling speed-test summary',
-      description:
-        'p50/p95/best/worst download and upload (Mbps) over successful runs in the last `days` (default 7).',
-    },
   },
 )

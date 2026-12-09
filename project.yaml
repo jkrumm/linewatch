@@ -8,13 +8,6 @@ deploy:
   hold: 0m # `make deploy` returns only after the new release serves, so nothing is left to wait out
 ship:
   - { via: push }
-hygiene:
-  holds: # versions the refresh cannot take yet; drop an entry once the repo is past it
-    - {
-        name: elysia,
-        version: '2.0.0-rc.5',
-        reason: "the Elysia 2 move is its own work (spike S4, Issue 4425), gated on the reference app's seven days; not a dependency bump",
-      }
 signals:
   github:
     author: jkrumm

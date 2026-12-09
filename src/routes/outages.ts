@@ -54,6 +54,33 @@ const OutageSchema = z.object({
 
 export const outagesRoutes = new Elysia().get(
   '/api/outages',
+  {
+    query: z.object({
+      from: z.coerce.number().int().optional(),
+      to: z.coerce.number().int().optional(),
+      minDuration: z.coerce
+        .number()
+        .int()
+        .optional()
+        .describe('Seconds — filters closed outages; ongoing outages always show'),
+      limit: limitQuery,
+    }),
+    response: {
+      200: z.object({
+        outages: z.array(OutageSchema),
+        summary: RangeSummarySchema.nullable().describe(
+          'Coverage, degradation and vantage over the requested range; null when `from`/`to` were not both given',
+        ),
+      }),
+      422: z.string(),
+    },
+    detail: {
+      tags: ['Outages'],
+      summary: 'List outages',
+      description:
+        'Outage rows materialised by the ingest-time state machine (never derived on read). Single-cycle blips are included honestly — filter them client-side or with `minDuration`. When both `from` and `to` are given, `summary` carries the three things an outage list cannot say on its own: how much of the range was actually measured (`recordedCycles` vs `expectedCycles` — "0 min downtime" over an unmeasured range is a lie of omission), how many cycles were materially degraded without ever reaching zero replies (`degradedCycles`, which the outage state machine cannot record because it only fires on `received === 0`), and whether the range was measured over the home line at all (`onHomeLine`).',
+    },
+  },
   async ({ query, status }) => {
     const problem = windowProblem(query)
     if (problem) return status(422, problem)
@@ -113,32 +140,5 @@ export const outagesRoutes = new Elysia().get(
       })),
       summary,
     }
-  },
-  {
-    query: z.object({
-      from: z.coerce.number().int().optional(),
-      to: z.coerce.number().int().optional(),
-      minDuration: z.coerce
-        .number()
-        .int()
-        .optional()
-        .describe('Seconds — filters closed outages; ongoing outages always show'),
-      limit: limitQuery,
-    }),
-    response: {
-      200: z.object({
-        outages: z.array(OutageSchema),
-        summary: RangeSummarySchema.nullable().describe(
-          'Coverage, degradation and vantage over the requested range; null when `from`/`to` were not both given',
-        ),
-      }),
-      422: z.string(),
-    },
-    detail: {
-      tags: ['Outages'],
-      summary: 'List outages',
-      description:
-        'Outage rows materialised by the ingest-time state machine (never derived on read). Single-cycle blips are included honestly — filter them client-side or with `minDuration`. When both `from` and `to` are given, `summary` carries the three things an outage list cannot say on its own: how much of the range was actually measured (`recordedCycles` vs `expectedCycles` — "0 min downtime" over an unmeasured range is a lie of omission), how many cycles were materially degraded without ever reaching zero replies (`degradedCycles`, which the outage state machine cannot record because it only fires on `received === 0`), and whether the range was measured over the home line at all (`onHomeLine`).',
-    },
   },
 )

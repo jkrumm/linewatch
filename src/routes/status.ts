@@ -102,6 +102,15 @@ const StatusResponse = z.object({
 
 export const statusRoute = new Elysia().get(
   '/api/status',
+  {
+    response: StatusResponse,
+    detail: {
+      tags: ['Status'],
+      summary: 'Current line status',
+      description:
+        'Up/down now, any ongoing outage (gateway and/or wan scope), the most recent sample per configured target, the most recent speed test, and the current vantage — which interface and negotiated link the last cycle went out over, the ceiling that NIC advertises as supported, when its DHCP lease last started, how much of the cycle the 1 Hz link sampler watched, and whether any of it was the home line at all. This is the "Now" dashboard view in one call. `up` is a statement about the outage table, not about the line: check `newestSampleTs` before believing it, because with no ingest no outage row can open and this reports a flawless line forever.',
+    },
+  },
   () => {
     const lastSamples = config.targets
       .map((target) => {
@@ -196,14 +205,5 @@ export const statusRoute = new Elysia().get(
       lastSpeedTest,
       vantage,
     }
-  },
-  {
-    response: StatusResponse,
-    detail: {
-      tags: ['Status'],
-      summary: 'Current line status',
-      description:
-        'Up/down now, any ongoing outage (gateway and/or wan scope), the most recent sample per configured target, the most recent speed test, and the current vantage — which interface and negotiated link the last cycle went out over, the ceiling that NIC advertises as supported, when its DHCP lease last started, how much of the cycle the 1 Hz link sampler watched, and whether any of it was the home line at all. This is the "Now" dashboard view in one call. `up` is a statement about the outage table, not about the line: check `newestSampleTs` before believing it, because with no ingest no outage row can open and this reports a flawless line forever.',
-    },
   },
 )

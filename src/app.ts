@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia'
 import { z } from 'zod'
-import { openapi } from '@elysiajs/openapi'
+import { openapi } from '@elysia/openapi'
+import { autoHead } from 'elysia/auto-head'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -13,57 +14,66 @@ import { routerActionRoutes } from './routes/router-actions.js'
 
 /** The composition root of the HTTP surface: every route, the OpenAPI document, the error log. */
 export function createApp(deps: { health: () => Response }) {
-  return new Elysia()
-    .use(
-      openapi({
-        mapJsonSchema: { zod: z.toJSONSchema },
-        documentation: {
-          info: {
-            title: 'linewatch',
-            version: '0.1.0',
-            description:
-              'Historical record of one internet connection: uptime, outage duration, and throughput. ' +
-              '30-second ping cycles feed an outage state machine; hourly Ookla runs measure throughput ' +
-              'and loaded (bufferbloat) latency. Reads are open on the tailnet. `Authorization: Bearer ' +
-              '<token>` is required by the five routes that write to the historical record or act on the line — ' +
-              '`POST /api/probes`, `POST /api/interventions`, `POST /api/router/poll`, ' +
-              '`POST /api/router/actions/reconnect` and `POST /api/router/actions/reboot` — the last two of which also need ' +
-              '`LINEWATCH_ROUTER_WRITE=1`, an independent switch that is off by default.',
-          },
-          components: {
-            securitySchemes: {
-              BearerAuth: { type: 'http', scheme: 'bearer' },
-            },
-          },
-          tags: [
-            { name: 'Probes', description: 'Ping-cycle ingest.' },
-            { name: 'Outages', description: 'Materialised outage history.' },
-            { name: 'Speed Tests', description: 'Hourly Ookla throughput + loaded-latency runs.' },
-            {
-              name: 'Events',
-              description: 'Timeline overlay (interventions, link/config changes, notes).',
-            },
-            {
-              name: 'Router',
+  return (
+    new Elysia()
+      // Elysia 2 no longer answers HEAD on a GET route by itself.
+      .use(autoHead())
+      .use(
+        openapi({
+          mapJsonSchema: { zod: z.toJSONSchema },
+          // `autoHead` registers a HEAD twin per GET route; the document lists the routes as written.
+          exclude: { methods: ['options', 'head'] },
+          documentation: {
+            info: {
+              title: 'linewatch',
+              version: '0.1.0',
               description:
-                'Carrier-side line health and per-interface throughput, polled read-only from the router.',
+                'Historical record of one internet connection: uptime, outage duration, and throughput. ' +
+                '30-second ping cycles feed an outage state machine; hourly Ookla runs measure throughput ' +
+                'and loaded (bufferbloat) latency. Reads are open on the tailnet. `Authorization: Bearer ' +
+                '<token>` is required by the five routes that write to the historical record or act on the line — ' +
+                '`POST /api/probes`, `POST /api/interventions`, `POST /api/router/poll`, ' +
+                '`POST /api/router/actions/reconnect` and `POST /api/router/actions/reboot` — the last two of which also need ' +
+                '`LINEWATCH_ROUTER_WRITE=1`, an independent switch that is off by default.',
             },
-            { name: 'Status', description: 'Current line status in one call.' },
-            { name: 'System', description: 'Health and discovery.' },
-          ],
-        },
-      }),
-    )
-    .onError(({ error }) => {
-      console.error('[error]', error)
-    })
-    .use(healthRoute(deps.health))
-    .use(probesRoutes)
-    .use(statusRoute)
-    .use(outagesRoutes)
-    .use(speedtestsRoutes)
-    .use(eventsRoutes)
-    .use(interventionsRoutes)
-    .use(routerRoutes)
-    .use(routerActionRoutes)
+            components: {
+              securitySchemes: {
+                BearerAuth: { type: 'http', scheme: 'bearer' },
+              },
+            },
+            tags: [
+              { name: 'Probes', description: 'Ping-cycle ingest.' },
+              { name: 'Outages', description: 'Materialised outage history.' },
+              {
+                name: 'Speed Tests',
+                description: 'Hourly Ookla throughput + loaded-latency runs.',
+              },
+              {
+                name: 'Events',
+                description: 'Timeline overlay (interventions, link/config changes, notes).',
+              },
+              {
+                name: 'Router',
+                description:
+                  'Carrier-side line health and per-interface throughput, polled read-only from the router.',
+              },
+              { name: 'Status', description: 'Current line status in one call.' },
+              { name: 'System', description: 'Health and discovery.' },
+            ],
+          },
+        }),
+      )
+      .onError(({ error }) => {
+        console.error('[error]', error)
+      })
+      .use(healthRoute(deps.health))
+      .use(probesRoutes)
+      .use(statusRoute)
+      .use(outagesRoutes)
+      .use(speedtestsRoutes)
+      .use(eventsRoutes)
+      .use(interventionsRoutes)
+      .use(routerRoutes)
+      .use(routerActionRoutes)
+  )
 }

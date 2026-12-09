@@ -174,6 +174,23 @@ function writeRecord(
 export const routerActionRoutes = new Elysia()
   .post(
     '/api/router/poll',
+    {
+      response: {
+        200: z.object({ ok: z.literal(true), outcome: z.enum(['complete', 'partial']) }),
+        401: z.string(),
+        409: PollFailureSchema,
+        502: PollFailureSchema,
+        429: z.object({ error: z.string(), secondsUntilNext: z.number().int() }),
+        503: z.object({ error: z.string(), disabledReason: z.string().nullable() }),
+      },
+      detail: {
+        tags: ['Router'],
+        summary: 'Poll the router now',
+        description:
+          'Runs one read-only poll immediately, serialised against the scheduled one. Exists because the carrier-side view is unavailable exactly when it matters: on 2026-08-01 the 10:20 poll failed 11 minutes into an outage and the next reading landed two minutes after the router had already been rebooted by hand. Rate-limited to one per 60s of poll attempts (an in-memory timestamp, so a failed poll counts and the limit holds mid-outage). Answers with the real outcome of the poll: 200 for complete or partial, 409 when another poll or an action holds the router session, 502 when the login failed or the poll threw; a failed login is also written as a `note` event with reason `login_failed`.',
+        security: [{ BearerAuth: [] }],
+      },
+    },
     async ({ headers, status }) => {
       if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
       if (getRouterPoller() === null) {
@@ -206,26 +223,23 @@ export const routerActionRoutes = new Elysia()
         error: `the poll did not complete (${outcome})`,
       })
     },
-    {
-      response: {
-        200: z.object({ ok: z.literal(true), outcome: z.enum(['complete', 'partial']) }),
-        401: z.string(),
-        409: PollFailureSchema,
-        502: PollFailureSchema,
-        429: z.object({ error: z.string(), secondsUntilNext: z.number().int() }),
-        503: z.object({ error: z.string(), disabledReason: z.string().nullable() }),
-      },
-      detail: {
-        tags: ['Router'],
-        summary: 'Poll the router now',
-        description:
-          'Runs one read-only poll immediately, serialised against the scheduled one. Exists because the carrier-side view is unavailable exactly when it matters: on 2026-08-01 the 10:20 poll failed 11 minutes into an outage and the next reading landed two minutes after the router had already been rebooted by hand. Rate-limited to one per 60s of poll attempts (an in-memory timestamp, so a failed poll counts and the limit holds mid-outage). Answers with the real outcome of the poll: 200 for complete or partial, 409 when another poll or an action holds the router session, 502 when the login failed or the poll threw; a failed login is also written as a `note` event with reason `login_failed`.',
-        security: [{ BearerAuth: [] }],
-      },
-    },
   )
   .post(
     '/api/router/actions/reconnect',
+    {
+      response: {
+        200: ActionResultSchema,
+        401: z.string(),
+        403: z.object({ error: z.string(), hint: z.string() }),
+      },
+      detail: {
+        tags: ['Router'],
+        summary: 'Re-dial the WAN connection',
+        description:
+          "Reads DEV2_ADT_WAN on the session it acts over, takes that instance's own stack — which is not the interface's — and branches on connType exactly as the firmware's WAN page does: a PPP disconnect/connect pair, or a DHCP renew. An unrecognised connType is refused rather than guessed. **This drops the line**: it changes the public IPv4 address and can change the delegated IPv6 prefix, and on a DS-Lite line IPv4 rides the v6 session being bounced. Whatever happens is written to the event table with the pre-action connection state.",
+        security: [{ BearerAuth: [] }],
+      },
+    },
     async ({ headers, status }) => {
       if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
       // Checked here as well as inside the executor. The executor being a
@@ -244,6 +258,9 @@ export const routerActionRoutes = new Elysia()
         actionSource(headers),
       )
     },
+  )
+  .post(
+    '/api/router/actions/reboot',
     {
       response: {
         200: ActionResultSchema,
@@ -252,15 +269,12 @@ export const routerActionRoutes = new Elysia()
       },
       detail: {
         tags: ['Router'],
-        summary: 'Re-dial the WAN connection',
+        summary: 'Reboot the router',
         description:
-          "Reads DEV2_ADT_WAN on the session it acts over, takes that instance's own stack — which is not the interface's — and branches on connType exactly as the firmware's WAN page does: a PPP disconnect/connect pair, or a DHCP renew. An unrecognised connType is refused rather than guessed. **This drops the line**: it changes the public IPv4 address and can change the delegated IPv6 prefix, and on a DS-Lite line IPv4 rides the v6 session being bounced. Whatever happens is written to the event table with the pre-action connection state.",
+          'The destructive rung. Snapshots DEV2_ADT_WAN first — a reboot resets showtime, zeroes every byte counter and empties the host table, which is exactly the evidence that diagnosed the 2026-08-01 incident — then sends the reboot against the device stack `0,0,0,0,0,0`. **This takes the whole LAN down for roughly two minutes**, Tailscale included, so the machine issuing it loses its own route back. The outcome is deliberately three-valued: `executed` when the device acknowledged, `failed` only when the device explicitly rejected the operation (nothing rebooted, recorded as a `note`), and `unknown` when the transport died or the answer carried no readable errorcode — the expected signature of success, settled only by the probe record over the following minutes, never by this reply.',
         security: [{ BearerAuth: [] }],
       },
     },
-  )
-  .post(
-    '/api/router/actions/reboot',
     async ({ headers, status }) => {
       if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
       if (!writesEnabled()) {
@@ -275,19 +289,5 @@ export const routerActionRoutes = new Elysia()
         () => getRouterExecutor().reboot(),
         actionSource(headers),
       )
-    },
-    {
-      response: {
-        200: ActionResultSchema,
-        401: z.string(),
-        403: z.object({ error: z.string(), hint: z.string() }),
-      },
-      detail: {
-        tags: ['Router'],
-        summary: 'Reboot the router',
-        description:
-          'The destructive rung. Snapshots DEV2_ADT_WAN first — a reboot resets showtime, zeroes every byte counter and empties the host table, which is exactly the evidence that diagnosed the 2026-08-01 incident — then sends the reboot against the device stack `0,0,0,0,0,0`. **This takes the whole LAN down for roughly two minutes**, Tailscale included, so the machine issuing it loses its own route back. The outcome is deliberately three-valued: `executed` when the device acknowledged, `failed` only when the device explicitly rejected the operation (nothing rebooted, recorded as a `note`), and `unknown` when the transport died or the answer carried no readable errorcode — the expected signature of success, settled only by the probe record over the following minutes, never by this reply.',
-        security: [{ BearerAuth: [] }],
-      },
     },
   )

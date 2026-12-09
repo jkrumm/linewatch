@@ -64,7 +64,7 @@ else — nothing on the mini starts the container.
 
 ## Server package
 
-The API process runs on `basalt-server` (lifecycle, telemetry, doctor, lint preset); the pinned Elysia 1 stays until its own move, which is why doctor's `pin` rule is allowed in `package.json`. `src/index.ts` is the boot order and registers the drain; `/health` answers the lifecycle body (`status`, `version`, `reasons`). `startTelemetry` is the server's own spans and `process.uptime`; the line's measurements leave through `src/export/`, which is product data and stays hand-rolled. The collector, heartbeat and watchdog in `collector/` are separate processes with their own signal handling, allowed by reason.
+The API process runs on `basalt-server` (lifecycle, telemetry, doctor, lint preset); Elysia 2 runs beside it, pinned exactly to `node_modules/basalt-server/versions.json` in `package.json` (doctor's pin check passes with no allow). `src/index.ts` is the boot order and registers the drain; `/health` answers the lifecycle body (`status`, `version`, `reasons`). `startTelemetry` is the server's own spans and `process.uptime`; the line's measurements leave through `src/export/`, which is product data and stays hand-rolled. The collector, heartbeat and watchdog in `collector/` are separate processes with their own signal handling, allowed by reason.
 
 ## Validate
 

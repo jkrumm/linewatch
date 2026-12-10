@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } 
 // Set before the dynamic imports below: config.ts and db/client.ts read the
 // environment when they load, and this file must never open a real database.
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { config } = await import('../config.js')
 const { db } = await import('../db/client.js')

@@ -11,7 +11,8 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
   acting, the capability switch stops *us* — a bad deploy, a watchdog gone
   wrong, a test pointed at the wrong host. Everything
   else is open on the tailnet. `grep -rn hasValidBearer src/` is
-  the source of truth; keep this list in sync with it.
+  the source of truth; keep this list in sync with it. The token is one plain value of at least
+  32 characters without whitespace; a shorter one stops the boot.
 - Range reads **must** bucket in SQL.
   Never return raw rows for a long range — `probe_sample` grows ~4.2M rows/year.
 - Outages are materialised on write by `services/outage-detector.ts`, not derived

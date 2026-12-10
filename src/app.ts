@@ -2,6 +2,7 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { openapi } from '@elysia/openapi'
 import { autoHead } from 'elysia/auto-head'
+import { requestSpan } from 'basalt-server/elysia'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -16,6 +17,7 @@ import { routerActionRoutes } from './routes/router-actions.js'
 export function createApp(deps: { health: () => Response }) {
   return (
     new Elysia()
+      .use(requestSpan({ ignorePaths: ['/health'] }))
       // Elysia 2 no longer answers HEAD on a GET route by itself.
       .use(autoHead())
       .use(

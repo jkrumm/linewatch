@@ -16,7 +16,7 @@ import type { RouterPoller } from '../services/router/poll.js'
  */
 
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { routerActionRoutes } = await import('./router-actions.js')
 const { routerRoutes } = await import('./router.js')

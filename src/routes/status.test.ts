@@ -18,7 +18,7 @@ import { Elysia } from 'elysia'
  */
 
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { statusRoute } = await import('./status.js')
 const { db } = await import('../db/client.js')

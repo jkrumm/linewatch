@@ -1,8 +1,9 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { matchToken, parseTokens } from 'basalt-server/tokens'
 import { config } from '../config.js'
 
-/** Equal-length digests, so `timingSafeEqual` accepts any input and no token length leaks. */
-const digest = (value: string) => createHash('sha256').update(value).digest()
+// One plain token in the environment; the name only satisfies the shape. A token shorter than
+// 32 characters or holding whitespace stops the boot here.
+const tokens = parseTokens(`linewatch:${config.token}`, 'LINEWATCH_TOKEN')
 
 /**
  * Per-route bearer check (docs/DESIGN.md API table). Applied individually to the
@@ -15,5 +16,5 @@ const digest = (value: string) => createHash('sha256').update(value).digest()
 export function hasValidBearer(headers: Record<string, string | undefined>): boolean {
   const header = headers['authorization']
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
-  return token !== null && timingSafeEqual(digest(token), digest(config.token))
+  return token !== null && matchToken(tokens, token) !== undefined
 }

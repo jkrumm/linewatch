@@ -471,7 +471,7 @@ describe('the export is off without an endpoint', () => {
 
   test('startExport does nothing: no timer, no request, no cursor row', async () => {
     process.env['LINEWATCH_DB'] = ':memory:'
-    process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+    process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
     delete process.env['LINEWATCH_OTLP_ENDPOINT']
     const { startExport } = await import('./index.js')
     const { db } = await import('../db/client.js')

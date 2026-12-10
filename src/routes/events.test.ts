@@ -15,7 +15,7 @@ import { Elysia } from 'elysia'
 // read the environment at import time, and the production database lives in a
 // Docker volume the host cannot open at all (docs/storage.md).
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { eventsRoutes } = await import('./events.js')
 const { db } = await import('../db/client.js')

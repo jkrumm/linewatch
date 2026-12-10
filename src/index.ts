@@ -1,13 +1,10 @@
-import { createLifecycle } from 'basalt-server/lifecycle'
+import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { startTelemetry } from 'basalt-server/telemetry'
 
 const lifecycle = createLifecycle({ version: process.env['LINEWATCH_SHA']?.trim() })
 
 // Each step imports what it needs instead of the top of the file: the order below is the boot
 // order, and a static import would run a module (and the migration, see db/client.ts) before it.
-/** What the listener waits for requests in flight before it closes (the drain's deadline is 20 s). */
-const IN_FLIGHT_WAIT_MS = 5_000
-
 const { config } = await lifecycle.boot('environment', () => import('./config.js'))
 
 // The server's own signals through the SDK. The line's measurements are product data and leave
@@ -38,13 +35,10 @@ console.log(`linewatch running on port ${config.port}`)
 // The drain runs in the order of registration: the listener first, then the schedules, the
 // telemetry last so the drain's own spans and logs still leave.
 lifecycle.onDrain('listener', async () => {
-  // `stop` closes the listener at once; requests in flight get a bounded wait first, which is
-  // also what lets a probe read the 503 before the port goes away.
-  const deadline = performance.now() + IN_FLIGHT_WAIT_MS
-  while ((app.server?.pendingRequests ?? 0) > 0 && performance.now() < deadline) {
-    await Bun.sleep(50)
-  }
-  await app.stop()
+  // Requests in flight get a bounded wait before the port closes, which is also what lets a
+  // probe read the 503; what is still open after that is cut off.
+  if (app.server) await drainListener(app.server)
+  await app.stop(true)
 })
 
 const stopSchedules = await lifecycle.boot('schedules', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { createApp } = await import('./app.js')
 

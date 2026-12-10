@@ -20,7 +20,7 @@ import type { WifiSampleInput } from '../../collector/wifi.js'
  * a change to either shape breaks this file at typecheck or at the 200.
  */
 
-const TOKEN = 'test-token-not-the-real-one'
+const TOKEN = 'test-token-not-the-real-one-padded'
 const HOME_GW = '192.168.1.1'
 
 // Set before the route module is pulled in, because src/config.ts and

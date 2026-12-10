@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 // `config` is one module shared by every test file, so whichever file loads it first
 // fixes `dbPath` for the whole run.
 process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one'
+process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
 const { config } = await import('../config.js')
 const { hasValidBearer } = await import('./auth.js')

@@ -1,3 +1,4 @@
+import { runProcess } from 'basalt-server/process'
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import { speedTest } from '../db/schema.js'
 import type * as schema from '../db/schema.js'
@@ -24,20 +25,10 @@ const BYTES_PER_SEC_TO_MBPS = 8 / 1e6
 /** A normal run takes 10 s to ~1 min; past this the CLI is hung, not slow. */
 const SPEEDTEST_DEADLINE_MS = 180_000
 
-/** The slice of `Bun.Subprocess` the runner uses, so tests can inject a fake. */
-export interface SpeedtestProcess {
-  stdout: ReadableStream<Uint8Array>
-  stderr: ReadableStream<Uint8Array>
-  exited: Promise<number>
-  kill(signal: number): void
-}
-
 export interface OoklaOptions {
-  spawn?: (cmd: string[]) => SpeedtestProcess
+  bin?: string
   deadlineMs?: number
 }
-
-const SIGKILL = 9
 
 /**
  * The CLI to run. `speedtest` on the PATH by default; the launchd plist puts
@@ -50,10 +41,6 @@ function speedtestBin(): string {
   return process.env['LINEWATCH_SPEEDTEST_BIN'] ?? 'speedtest'
 }
 
-function spawnSpeedtest(cmd: string[]): SpeedtestProcess {
-  return Bun.spawn(cmd, { stdout: 'pipe', stderr: 'pipe' })
-}
-
 /**
  * Runs one Ookla speed test and records a `speed_test` row — on success or
  * failure alike (docs/DESIGN.md: "a failed speed test is data, not an
@@ -63,37 +50,24 @@ export async function runOoklaSpeedtest(
   db: BunSQLiteDatabase<typeof schema>,
   options: OoklaOptions = {},
 ): Promise<void> {
-  const { spawn = spawnSpeedtest, deadlineMs = SPEEDTEST_DEADLINE_MS } = options
+  const { bin = speedtestBin(), deadlineMs = SPEEDTEST_DEADLINE_MS } = options
   const startedAt = Date.now()
 
   try {
-    const proc = spawn([speedtestBin(), '--format=json', '--accept-license', '--accept-gdpr'])
-
-    // Raced against a deadline rather than trusting `proc.exited`: a hung CLI
-    // never exits, and the caller's `running` flag would stay set forever.
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        proc.kill(SIGKILL)
-        reject(new Error('timeout'))
-      }, deadlineMs)
+    // The deadline stops a hung CLI, which would otherwise keep the caller's `running` flag set forever.
+    const run = await runProcess([bin, '--format=json', '--accept-license', '--accept-gdpr'], {
+      timeoutMs: deadlineMs,
     })
-    const finished = Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    // The loser of the race must not surface as an unhandled rejection.
-    finished.catch(() => undefined)
-    const [stdout, stderr, exitCode] = await Promise.race([finished, deadline]).finally(() =>
-      clearTimeout(timer),
-    )
 
-    if (exitCode !== 0) {
-      throw new Error(stderr.trim() || `speedtest exited with code ${exitCode}`)
+    if (run.timedOut) throw new Error('timeout')
+    // Before the exit code: the runner stops a child whose output is past the cap.
+    if (run.truncated.stdout) throw new Error('speedtest output is larger than the cap')
+    if (run.exitCode !== 0) {
+      const ending = run.signal ?? `code ${run.exitCode}`
+      throw new Error(run.stderr.trim() || `speedtest exited with ${ending}`)
     }
 
-    const parsed = JSON.parse(stdout) as OoklaResult
+    const parsed = JSON.parse(run.stdout) as OoklaResult
 
     db.insert(speedTest)
       .values({
@@ -120,13 +94,15 @@ export async function runOoklaSpeedtest(
       })
       .run()
   } catch (err) {
+    // A CLI that cannot be started: the cause says why, the wrapper only names it.
+    const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err
     db.insert(speedTest)
       .values({
         ts: startedAt,
         backend: 'ookla',
         ok: false,
         durationS: (Date.now() - startedAt) / 1000,
-        error: err instanceof Error ? err.message : String(err),
+        error: cause instanceof Error ? cause.message : String(cause),
       })
       .run()
   }

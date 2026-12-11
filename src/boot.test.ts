@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from 'basalt-server/process'
 import { startServerProcess, type ServerProcess } from 'basalt-server/test'
 
 /**
@@ -32,6 +33,8 @@ beforeAll(async () => {
       LINEWATCH_DB: join(home, 'linewatch.db'),
       LINEWATCH_TOKEN: 'boot-smoke-token-not-a-real-one-padded',
       LINEWATCH_SHA: '0123456789abcdef0123456789abcdef01234567',
+      // An empty value counts as unset and takes its default.
+      LINEWATCH_PING_COUNT: '',
     },
     portVariable: 'LINEWATCH_PORT',
     timeoutMs: 15_000,
@@ -44,6 +47,18 @@ afterAll(() => {
 })
 
 describe('process smoke', () => {
+  test('a wrong LINEWATCH_PORT fails the boot, naming the variable and not its value', async () => {
+    const run = await runProcess([process.execPath, entry], {
+      timeoutMs: 15_000,
+      env: { HOME: home, LINEWATCH_PORT: 'seventy-seven' },
+    })
+    const log = run.stdout + run.stderr
+    expect(run.exitCode).toBe(1)
+    expect(log).toContain('boot failed at "environment"')
+    expect(log).toContain('LINEWATCH_PORT')
+    expect(log).not.toContain('seventy-seven')
+  }, 20_000)
+
   test('/health answers ok with the release it was started as', async () => {
     const response = await started().health()
     expect(response.status).toBe(200)

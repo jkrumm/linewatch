@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import { openSqlite } from 'basalt-server/sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 import { dirname, join } from 'node:path'
@@ -14,8 +14,7 @@ const migrationsFolder = join(moduleDir, '../../drizzle')
  * so a test can never pass against a shape the real app doesn't have.
  */
 export function createTestDb() {
-  const sqlite = new Database(':memory:')
-  const db = drizzle(sqlite, { schema })
+  const db = drizzle(openSqlite(':memory:'), { schema })
   migrate(db, { migrationsFolder })
   return db
 }

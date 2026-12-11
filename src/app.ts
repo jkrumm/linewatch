@@ -2,7 +2,7 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { openapi } from '@elysia/openapi'
 import { autoHead } from 'elysia/auto-head'
-import { requestSpan } from 'basalt-server/elysia'
+import { problemFromError, requestSpan } from 'basalt-server/elysia'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -65,8 +65,10 @@ export function createApp(deps: { health: () => Response }) {
           },
         }),
       )
+      // Every error is logged here, a client's too; the library's report hook sees server errors only.
       .onError(({ error }) => {
         console.error('[error]', error)
+        return problemFromError(error, () => undefined)
       })
       .use(healthRoute(deps.health))
       .use(probesRoutes)

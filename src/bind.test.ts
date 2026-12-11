@@ -14,7 +14,7 @@ describe('listen address', () => {
     // loading it here would freeze its `dbPath` before the files that set
     // `LINEWATCH_DB=:memory:` run.
     const source = readFileSync(join(import.meta.dir, 'config.ts'), 'utf8')
-    expect(source).toContain("host: process.env['LINEWATCH_HOST'] ?? '127.0.0.1'")
+    expect(source).toContain("LINEWATCH_HOST: z.string().default('127.0.0.1')")
   })
 
   test('index.ts passes it to listen()', () => {

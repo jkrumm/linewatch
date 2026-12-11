@@ -1,6 +1,9 @@
+import { parseEnv } from 'basalt-server/env'
+import { Cron } from 'croner'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { z } from 'zod'
 
 export type TargetScope = 'gateway' | 'wan'
 
@@ -25,10 +28,12 @@ function parseTargets(raw: string | undefined): Target[] {
   if (!raw) return DEFAULT_TARGETS
   // LINEWATCH_TARGETS overrides the default set: comma-separated
   // "name:addr:scope" entries, e.g. "gw:10.0.0.1:gateway,cf:1.1.1.1:wan".
-  return raw.split(',').map((entry) => {
+  return raw.split(',').map((entry, index) => {
     const [name, addr, scope] = entry.trim().split(':')
     if (!name || !addr || (scope !== 'gateway' && scope !== 'wan')) {
-      throw new Error(`invalid LINEWATCH_TARGETS entry "${entry}" (want "name:addr:gateway|wan")`)
+      throw new Error(
+        `LINEWATCH_TARGETS: entry ${index + 1} is invalid (want "name:addr:gateway|wan")`,
+      )
     }
     return { name, addr, scope }
   })
@@ -36,8 +41,7 @@ function parseTargets(raw: string | undefined): Target[] {
 
 const TOKEN_FILE_PATH = join(homedir(), '.config', 'linewatch', 'token')
 
-function resolveToken(): string {
-  const envToken = process.env['LINEWATCH_TOKEN']
+function resolveToken(envToken: string | undefined): string {
   if (envToken) return envToken
   if (existsSync(TOKEN_FILE_PATH)) {
     const fileToken = readFileSync(TOKEN_FILE_PATH, 'utf-8').trim()
@@ -109,8 +113,7 @@ export interface Config {
  * router. Falls back to the first target only if the target list was overridden
  * with no gateway entry at all.
  */
-function resolveHomeGateway(targets: Target[]): string {
-  const explicit = process.env['LINEWATCH_HOME_GATEWAY']
+function resolveHomeGateway(targets: Target[], explicit: string | undefined): string {
   if (explicit) return explicit
   const gateway = targets.find((t) => t.scope === 'gateway')
   if (gateway) return gateway.addr
@@ -119,34 +122,65 @@ function resolveHomeGateway(targets: Target[]): string {
   )
 }
 
-const targets = parseTargets(process.env['LINEWATCH_TARGETS'])
-
-function optionalEnv(name: string): string | null {
-  const raw = process.env[name]?.trim()
-  return raw ? raw : null
+function isCron(pattern: string): boolean {
+  try {
+    return new Cron(pattern).nextRun() !== null
+  } catch {
+    return false
+  }
 }
 
-function optionalPositiveInt(name: string): number | null {
-  const raw = optionalEnv(name)
-  if (raw === null) return null
-  const parsed = Number(raw)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
-}
+const positive = z.coerce.number().positive()
+const positiveInt = z.coerce.number().int().positive()
+
+// No message here may quote a value: the boot prints them.
+const environment = z.object({
+  LINEWATCH_SHA: z.string().optional(),
+  LINEWATCH_HOST: z.string().default('127.0.0.1'),
+  LINEWATCH_PORT: positiveInt.max(65535).default(7731),
+  LINEWATCH_DB: z.string().default('./data/linewatch.db'),
+  LINEWATCH_PROBE_CYCLE_S: positive.default(30),
+  LINEWATCH_PING_COUNT: positiveInt.default(20),
+  LINEWATCH_PING_INTERVAL_S: positive.default(0.2),
+  LINEWATCH_SPEEDTEST_CRON: z.string().refine(isCron, 'is not a cron pattern').default('0 * * * *'),
+  LINEWATCH_TARGETS: z.string().optional(),
+  LINEWATCH_HOME_GATEWAY: z.string().optional(),
+  LINEWATCH_DEGRADED_LOSS_PCT: z.coerce.number().min(0).max(100).default(DEGRADED_LOSS_PCT),
+  // Not checked here: a bad endpoint turns the export off and must not stop the API (src/export/).
+  LINEWATCH_OTLP_ENDPOINT: z.string().optional(),
+  LINEWATCH_DEPLOYMENT_ENV: z.enum(['prod', 'dev']).default('dev'),
+  LINEWATCH_RETENTION_DAYS: positiveInt.optional(),
+  LINEWATCH_TOKEN: z.string().optional(),
+})
+
+// Trimmed first, so a blank value counts as unset like an empty one. Not the token: whitespace
+// in it stops the boot (lib/auth.ts).
+const env = parseEnv(
+  environment,
+  Object.fromEntries(
+    Object.entries(process.env).map(([name, value]) => [
+      name,
+      name === 'LINEWATCH_TOKEN' ? value : value?.trim(),
+    ]),
+  ),
+)
+
+const targets = parseTargets(env.LINEWATCH_TARGETS)
 
 export const config: Config = {
-  sha: process.env['LINEWATCH_SHA']?.trim() || null,
-  host: process.env['LINEWATCH_HOST'] ?? '127.0.0.1',
-  port: Number(process.env['LINEWATCH_PORT'] ?? 7731),
-  dbPath: process.env['LINEWATCH_DB'] ?? './data/linewatch.db',
-  probeCycleSeconds: Number(process.env['LINEWATCH_PROBE_CYCLE_S'] ?? 30),
-  pingCount: Number(process.env['LINEWATCH_PING_COUNT'] ?? 20),
-  pingIntervalSeconds: Number(process.env['LINEWATCH_PING_INTERVAL_S'] ?? 0.2),
-  speedtestCron: process.env['LINEWATCH_SPEEDTEST_CRON'] ?? '0 * * * *',
+  sha: env.LINEWATCH_SHA ?? null,
+  host: env.LINEWATCH_HOST,
+  port: env.LINEWATCH_PORT,
+  dbPath: env.LINEWATCH_DB,
+  probeCycleSeconds: env.LINEWATCH_PROBE_CYCLE_S,
+  pingCount: env.LINEWATCH_PING_COUNT,
+  pingIntervalSeconds: env.LINEWATCH_PING_INTERVAL_S,
+  speedtestCron: env.LINEWATCH_SPEEDTEST_CRON,
   targets,
-  homeGatewayAddr: resolveHomeGateway(targets),
-  degradedLossPct: Number(process.env['LINEWATCH_DEGRADED_LOSS_PCT'] ?? DEGRADED_LOSS_PCT),
-  otlpEndpoint: optionalEnv('LINEWATCH_OTLP_ENDPOINT'),
-  deploymentEnv: process.env['LINEWATCH_DEPLOYMENT_ENV'] === 'prod' ? 'prod' : 'dev',
-  retentionDays: optionalPositiveInt('LINEWATCH_RETENTION_DAYS'),
-  token: resolveToken(),
+  homeGatewayAddr: resolveHomeGateway(targets, env.LINEWATCH_HOME_GATEWAY),
+  degradedLossPct: env.LINEWATCH_DEGRADED_LOSS_PCT,
+  otlpEndpoint: env.LINEWATCH_OTLP_ENDPOINT ?? null,
+  deploymentEnv: env.LINEWATCH_DEPLOYMENT_ENV,
+  retentionDays: env.LINEWATCH_RETENTION_DAYS ?? null,
+  token: resolveToken(env.LINEWATCH_TOKEN),
 }

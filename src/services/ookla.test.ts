@@ -1,10 +1,19 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createTestDb } from '../db/test-db.js'
 import { speedTest } from '../db/schema.js'
-import { runOoklaSpeedtest, type SpeedtestProcess } from './ookla.js'
+import { runOoklaSpeedtest } from './ookla.js'
 
-function stream(text: string): ReadableStream<Uint8Array> {
-  return new Response(text).body as ReadableStream<Uint8Array>
+const dir = mkdtempSync(join(tmpdir(), 'linewatch-ookla-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+/** A stand-in for the CLI: a shell script run the way the real binary is. */
+function fakeCli(name: string, script: string): string {
+  const path = join(dir, name)
+  writeFileSync(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+  return path
 }
 
 const RESULT = {
@@ -17,53 +26,35 @@ const RESULT = {
   result: { url: 'https://example.com/result/1' },
 }
 
+async function run(bin: string, deadlineMs?: number) {
+  const db = createTestDb()
+  await runOoklaSpeedtest(db, deadlineMs === undefined ? { bin } : { bin, deadlineMs })
+  return db.select().from(speedTest).all()
+}
+
 describe('runOoklaSpeedtest', () => {
   test('records a successful run', async () => {
-    const db = createTestDb()
-    const proc: SpeedtestProcess = {
-      stdout: stream(JSON.stringify(RESULT)),
-      stderr: stream(''),
-      exited: Promise.resolve(0),
-      kill: () => {},
-    }
-    await runOoklaSpeedtest(db, { spawn: () => proc })
-
-    const [row] = db.select().from(speedTest).all()
+    const [row] = await run(fakeCli('ok', `echo '${JSON.stringify(RESULT)}'`))
     expect(row?.ok).toBe(true)
     expect(row?.downloadMbps).toBe(100)
   })
 
-  test('a hung CLI is killed at the deadline and recorded as a timeout', async () => {
-    const db = createTestDb()
-    const kills: number[] = []
-    const proc: SpeedtestProcess = {
-      stdout: new ReadableStream(), // never closes
-      stderr: new ReadableStream(),
-      exited: new Promise(() => {}), // never exits
-      kill: (signal) => kills.push(signal),
-    }
-
-    await runOoklaSpeedtest(db, { spawn: () => proc, deadlineMs: 20 })
-
-    expect(kills).toEqual([9])
-    const rows = db.select().from(speedTest).all()
+  test('a hung CLI is stopped at the deadline and recorded as a timeout', async () => {
+    const rows = await run(fakeCli('hung', 'exec sleep 30'), 50)
     expect(rows).toHaveLength(1)
     expect(rows[0]?.ok).toBe(false)
     expect(rows[0]?.error).toBe('timeout')
   })
 
   test('a non-zero exit is recorded with the CLI error', async () => {
-    const db = createTestDb()
-    const proc: SpeedtestProcess = {
-      stdout: stream(''),
-      stderr: stream('no route to host\n'),
-      exited: Promise.resolve(1),
-      kill: () => {},
-    }
-    await runOoklaSpeedtest(db, { spawn: () => proc })
-
-    const [row] = db.select().from(speedTest).all()
+    const [row] = await run(fakeCli('failing', 'echo "no route to host" >&2\nexit 1'))
     expect(row?.ok).toBe(false)
     expect(row?.error).toBe('no route to host')
+  })
+
+  test('a CLI that cannot be started is recorded', async () => {
+    const [row] = await run(join(dir, 'missing'))
+    expect(row?.ok).toBe(false)
+    expect(row?.error).toContain('missing')
   })
 })

@@ -13,6 +13,10 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
   else is open on the tailnet. `grep -rn hasValidBearer src/` is
   the source of truth; keep this list in sync with it. The token is one plain value of at least
   32 characters without whitespace; a shorter one stops the boot.
+- `config.ts` parses the environment with `basalt-server/env`: a wrong value stops the boot naming the
+  variable (never the value), an empty one takes the default. Two settings stay lenient by design, the OTLP
+  endpoint (export off) and the router poller's (`services/router/config.ts` never throws).
+- A thrown error and a failed validation answer an RFC 9457 problem document (`app.ts`), and every one is logged.
 - Range reads **must** bucket in SQL.
   Never return raw rows for a long range — `probe_sample` grows ~4.2M rows/year.
 - Outages are materialised on write by `services/outage-detector.ts`, not derived

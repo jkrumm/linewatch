@@ -24,6 +24,27 @@ describe('the composed app', () => {
     }
   })
 
+  test('an error answers a problem document, on a mounted route too', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const unknown = await request('/nope')
+      expect(unknown.headers.get('content-type')).toBe('application/problem+json')
+      expect(await unknown.json()).toMatchObject({ status: 404, type: 'not_found' })
+
+      const invalid = await app.handle(
+        new Request('http://localhost/api/probes', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        }),
+      )
+      expect(await invalid.json()).toMatchObject({ status: 422, type: 'validation' })
+      expect(log).toHaveBeenCalledTimes(2)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   test('the speed-test summary is mounted with its query coerced', async () => {
     const response = await request('/api/speedtests/summary?days=1')
     expect(response.status).toBe(200)

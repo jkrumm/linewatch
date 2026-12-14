@@ -46,6 +46,9 @@
     "typescript": "7.0.2"
   },
   "basaltServer": {
+    "strict": {
+      "exactOptionalPropertyTypes": true
+    },
     "doctor": {
       "allow": {
         "local-signals": "collector/ holds the collector, heartbeat and watchdog: separate launchd processes, not the server, with their own signal handling"

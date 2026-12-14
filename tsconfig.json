@@ -3,7 +3,8 @@
   "extends": "basalt-config/tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2023"],
-    "types": ["bun-types"]
+    "types": ["bun-types"],
+    "exactOptionalPropertyTypes": true
   },
   "include": ["src", "collector", "scripts", "drizzle.config.ts"]
 }

@@ -5,7 +5,7 @@
   "ignorePatterns": ["drizzle/**"],
   "rules": {
     "typescript/no-base-to-string": "error",
-    // 51 sites (parsed JSON, test doubles, generic casts); each fix is a runtime guard, not a lint fix
+    // 26 sites in 16 files outside tests (held by the strict:no-unsafe-type-assertion allow in package.json); each fix is a runtime guard, not a lint fix
     "typescript/no-unsafe-type-assertion": "off",
     // 3 sites: Worker.postMessage and the Worker handlers, where the targetOrigin / addEventListener fix is wrong or changes behaviour
     "unicorn/require-post-message-target-origin": "off",

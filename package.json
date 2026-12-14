@@ -50,11 +50,13 @@
       "exactOptionalPropertyTypes": true,
       "noPropertyAccessFromIndexSignature": true,
       "no-base-to-string": true,
-      "effect": true
+      "effect": true,
+      "no-unsafe-type-assertion": true
     },
     "doctor": {
       "allow": {
         "strict:effect": "72 async functions and 37 Date reads in src, collector and scripts, no Effect layer yet: the Effect move of the whole server, more than a day",
+        "strict:no-unsafe-type-assertion": "26 casts in 16 files of src, collector and scripts (watchdog, router client, heavy reads, deploy): a runtime guard each, more than a day under their nested AGENTS.md rules",
         "local-signals": "collector/ holds the collector, heartbeat and watchdog: separate launchd processes, not the server, with their own signal handling"
       }
     }

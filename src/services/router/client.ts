@@ -153,6 +153,13 @@ interface Session {
 }
 
 /** The session was lost (evicted, expired, or never valid). The next poll logs in fresh. */
+function errorcodeOf(envelope: { errorcode?: unknown }): string {
+  if (envelope.errorcode === undefined) return '0'
+  return typeof envelope.errorcode === 'string'
+    ? envelope.errorcode
+    : JSON.stringify(envelope.errorcode)
+}
+
 export class RouterSessionLostError extends Error {
   constructor(detail: string) {
     super(`router session lost: ${detail}`)
@@ -335,12 +342,7 @@ export class RouterClient {
       let errorcode: string | null = null
       try {
         const envelope = JSON.parse(response.body) as { errorcode?: unknown }
-        errorcode =
-          envelope.errorcode === undefined
-            ? '0'
-            : typeof envelope.errorcode === 'string'
-              ? envelope.errorcode
-              : JSON.stringify(envelope.errorcode)
+        errorcode = errorcodeOf(envelope)
       } catch {
         // Left null: an unparsable body after an action is genuinely ambiguous,
         // and the caller decides what that means for the action it sent.
@@ -609,12 +611,7 @@ export class RouterClient {
     }
 
     const envelope = parsed as { errorcode?: unknown; data?: unknown }
-    const errorcode =
-      envelope.errorcode === undefined
-        ? '0'
-        : typeof envelope.errorcode === 'string'
-          ? envelope.errorcode
-          : JSON.stringify(envelope.errorcode)
+    const errorcode = errorcodeOf(envelope)
     if (errorcode !== '0') throw new RouterOidError(oid, errorcode)
 
     session.reads += 1

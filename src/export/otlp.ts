@@ -187,10 +187,10 @@ export class OtlpHttpSink implements Sink {
         partial?.['rejectedDataPoints'] ?? partial?.['rejectedLogRecords'] ?? 0,
       )
       if (rejected > 0) {
-        const message = partial?.['errorMessage']
+        const message = partial?.['errorMessage'] ?? ''
         this.rejected += rejected
         console.warn(
-          `[otlp] ${path} rejected ${rejected} items: ${typeof message === 'string' ? message : JSON.stringify(message ?? '')}`,
+          `[otlp] ${path} rejected ${rejected} items: ${typeof message === 'string' ? message : JSON.stringify(message)}`,
         )
       }
     } catch {

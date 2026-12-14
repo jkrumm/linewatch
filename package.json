@@ -49,10 +49,12 @@
     "strict": {
       "exactOptionalPropertyTypes": true,
       "noPropertyAccessFromIndexSignature": true,
-      "no-base-to-string": true
+      "no-base-to-string": true,
+      "effect": true
     },
     "doctor": {
       "allow": {
+        "strict:effect": "72 async functions and 37 Date reads in src, collector and scripts, no Effect layer yet: the Effect move of the whole server, more than a day",
         "local-signals": "collector/ holds the collector, heartbeat and watchdog: separate launchd processes, not the server, with their own signal handling"
       }
     }

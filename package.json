@@ -48,7 +48,8 @@
   "basaltServer": {
     "strict": {
       "exactOptionalPropertyTypes": true,
-      "noPropertyAccessFromIndexSignature": true
+      "noPropertyAccessFromIndexSignature": true,
+      "no-base-to-string": true
     },
     "doctor": {
       "allow": {

@@ -4,7 +4,7 @@
   // drizzle-kit output, generated
   "ignorePatterns": ["drizzle/**"],
   "rules": {
-    "typescript/no-base-to-string": "off",
+    "typescript/no-base-to-string": "error",
     // 51 sites (parsed JSON, test doubles, generic casts); each fix is a runtime guard, not a lint fix
     "typescript/no-unsafe-type-assertion": "off",
     // 3 sites: Worker.postMessage and the Worker handlers, where the targetOrigin / addEventListener fix is wrong or changes behaviour
@@ -39,7 +39,8 @@
     {
       "files": ["**/*.test.ts"],
       "rules": {
-        "typescript/await-thenable": "off"
+        "typescript/await-thenable": "off",
+        "typescript/no-base-to-string": "off"
       }
     }
   ]

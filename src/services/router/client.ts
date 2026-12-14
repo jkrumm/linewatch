@@ -335,7 +335,12 @@ export class RouterClient {
       let errorcode: string | null = null
       try {
         const envelope = JSON.parse(response.body) as { errorcode?: unknown }
-        errorcode = envelope.errorcode === undefined ? '0' : String(envelope.errorcode)
+        errorcode =
+          envelope.errorcode === undefined
+            ? '0'
+            : typeof envelope.errorcode === 'string'
+              ? envelope.errorcode
+              : JSON.stringify(envelope.errorcode)
       } catch {
         // Left null: an unparsable body after an action is genuinely ambiguous,
         // and the caller decides what that means for the action it sent.
@@ -604,7 +609,12 @@ export class RouterClient {
     }
 
     const envelope = parsed as { errorcode?: unknown; data?: unknown }
-    const errorcode = envelope.errorcode === undefined ? '0' : String(envelope.errorcode)
+    const errorcode =
+      envelope.errorcode === undefined
+        ? '0'
+        : typeof envelope.errorcode === 'string'
+          ? envelope.errorcode
+          : JSON.stringify(envelope.errorcode)
     if (errorcode !== '0') throw new RouterOidError(oid, errorcode)
 
     session.reads += 1

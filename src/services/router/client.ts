@@ -152,7 +152,6 @@ interface Session {
   reads: number
 }
 
-/** The session was lost (evicted, expired, or never valid). The next poll logs in fresh. */
 function errorcodeOf(envelope: { errorcode?: unknown }): string {
   if (envelope.errorcode === undefined) return '0'
   return typeof envelope.errorcode === 'string'
@@ -160,6 +159,7 @@ function errorcodeOf(envelope: { errorcode?: unknown }): string {
     : JSON.stringify(envelope.errorcode)
 }
 
+/** The session was lost (evicted, expired, or never valid). The next poll logs in fresh. */
 export class RouterSessionLostError extends Error {
   constructor(detail: string) {
     super(`router session lost: ${detail}`)

@@ -46,13 +46,7 @@
     "typescript": "7.0.2"
   },
   "basaltServer": {
-    "strict": {
-      "exactOptionalPropertyTypes": true,
-      "noPropertyAccessFromIndexSignature": true,
-      "no-base-to-string": true,
-      "effect": true,
-      "no-unsafe-type-assertion": true
-    },
+    "strict": true,
     "doctor": {
       "allow": {
         "strict:effect": "72 async functions and 37 Date reads in src, collector and scripts, no Effect layer yet: the Effect move of the whole server, more than a day",

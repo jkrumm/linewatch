@@ -196,13 +196,18 @@ naming rule. So:
 
 7. **`reconnect` acts on the known connection when no instance is connected.**
    The read-then-act rule above still holds: the stack that goes out is the live
-   row's. But `parseLiveWan` (poller semantics, unchanged) yields nothing when
-   every instance reports `Disconnected`, which is exactly the PPPoE-session-down
-   wedge, so the first version of this rung refused in 2 of 2 real outages (§6).
-   Now, with no connected instance, the executor takes the one `DEV2_ADT_WAN` row
-   whose `connType` has a reconnect plan, with a stack, and whose name and stack
-   both equal the newest stored `router_wan_sample`. Zero or several matches, or
-   no stored sample, is still a refusal. The stored value selects, it never
+   row's. `parseLiveWan` alone yields nothing when every instance reports
+   `Disconnected`, which is exactly the PPPoE-session-down wedge, so the first
+   version of this rung refused in 2 of 2 real outages (§6). The poller does not
+   refuse there: given `previousName`, `parseLiveWan` carries forward the
+   connection it saw at the last poll, with `selectedBy: 'continuity'`, so the
+   record names a connection instead of going blind. `reconnect` does not take
+   that fallback, because a name alone carries no stack and no connType check.
+   With no connected instance, `pickKnownWan` (`src/services/router/actions.ts`)
+   takes the one `DEV2_ADT_WAN` row whose connType has a reconnect plan, with a
+   stack, and whose name and stack both equal the newest stored
+   `router_wan_sample`. Zero or several matches, or no stored sample, is still a
+   refusal. The stored value selects, it never
    addresses. The verb is unchanged (`ppp_disconnect` then `ppp_connect`; the
    disconnect on a down session is harmless), and the result's `detail` says which
    path was used: "selected by connection status" or "selected by the last known

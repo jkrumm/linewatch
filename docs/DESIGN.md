@@ -238,7 +238,7 @@ bufferbloat, and it is the one the FRITZ!Box-era line is most likely to be bad a
 | `kind` | text | `intervention` \| `link_change` \| `config_change` \| `note` |
 | `detail` | text | JSON |
 
-Two of the four kinds are now written. `link_change` is materialised on write —
+All four kinds are written. `link_change` is materialised on write —
 by the probe ingest when the host-side vantage changes, by the same ingest for
 each sub-cycle transition the collector's 1 Hz sampler reports, and by the
 router poller when the carrier side does. `detail.source` is what tells them
@@ -256,6 +256,8 @@ explicit ts+kind check at ingest instead. `intervention` is written by `POST
 minutes after a power-cycle is indistinguishable from one that would have
 happened anyway, and the record silently credits the ISP for a fix that was a
 human with a plug.
+
+`config_change` is written once per service start (`src/services/service-start.ts`). `note` is written for what did not touch the line: a router login failure (`src/services/router/poll.ts`), and a router action whose outcome left the device as it was. `src/routes/router-actions.ts` writes `intervention` instead when the action did reach it.
 
 `wifi_sample` — the radio, every 10th cycle (5 min).
 

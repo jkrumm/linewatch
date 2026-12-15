@@ -31,9 +31,9 @@ const { probeSample, probeCycle } = await import('../db/schema.js')
 
 const app = new Elysia().use(statusRoute)
 
-// `LINEWATCH_DB=:memory:` is one database per *process*, not per file, and bun
-// runs the suite in one process — so whichever route test imported the client
-// first owns it and its rows are visible here. Start from a known-empty state
+// `LINEWATCH_DB=:memory:` is one database per *process*, not per file, and a plain
+// `bun test` runs the suite in one process — so whichever route test imported the
+// client first owns it and its rows are visible here. Start from a known-empty state
 // rather than assuming one.
 beforeAll(() => {
   db.delete(probeSample).run()

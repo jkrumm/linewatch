@@ -6,8 +6,9 @@ import { outageDetector } from '../services/outage-detector-instance.js'
  * Empties the process-global database singleton and re-syncs the outage
  * detector to it. Test-only.
  *
- * `bun test` runs every file in one process, so the route tests that import
- * `db/client.ts` (`LINEWATCH_DB=:memory:`) share ONE database. Each such file
+ * A plain `bun test` runs every file in one process, so the route tests that import
+ * `db/client.ts` (`LINEWATCH_DB=:memory:`) share ONE database (`make test` runs
+ * with `--parallel`, which isolates each file). Each such file
  * calls this in `beforeAll` and `afterAll`: it neither inherits rows from the
  * file before it nor leaves any for the file after it, so any file order passes.
  * Import it dynamically, after the file has set its environment — it pulls in

@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 import { sql } from 'drizzle-orm'
 
 process.env['LINEWATCH_DB'] = ':memory:'
-// `bun test` shares one process, so whichever file loads `config` first fixes the token
+// A plain `bun test` shares one process, so whichever file loads `config` first fixes the token
 // for every route test after it — set the one they all use.
 process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 

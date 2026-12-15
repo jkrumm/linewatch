@@ -4,6 +4,7 @@ exact = true
 minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
 
 [test]
+preload = ["./src/test-env.ts"]
 coverage = true
 coverageReporter = ["text", "lcov"]
 coverageSkipTestFiles = true

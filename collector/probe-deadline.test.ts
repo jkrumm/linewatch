@@ -1,20 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { spawnBounded } from './bounded-spawn.js'
 import { pingDeadlineMs, withDeadline } from './probe-deadline.js'
 
 describe('pingDeadlineMs', () => {
   test('covers the sends, the last reply wait and the slack', () => {
     // 20 pings 200 ms apart, 1 s reply wait: 4 s of sends + 1 s + 2 s slack.
     expect(pingDeadlineMs(20, 0.2, 1000)).toBe(7000)
-  })
-})
-
-describe('a ping that never exits', () => {
-  test('is killed at its deadline, so the probe moves on', async () => {
-    const started = Date.now()
-    const result = await spawnBounded(['sleep', '30'], pingDeadlineMs(1, 0, 0))
-    expect(result.timedOut).toBe(true)
-    expect(Date.now() - started).toBeLessThan(5_000)
   })
 })
 

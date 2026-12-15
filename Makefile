@@ -784,8 +784,8 @@ watchdog-readiness: ## Measure the conditions for arming: poll coverage, p90 spa
 SLOT_PROJECT = linewatch
 slot = $(if $(FACTORY_STEP_CORES),,$(if $(shell command -v factory 2>/dev/null),factory slot run --name "$(SLOT_PROJECT) $(1)" --,))
 
-test: ## Unit suites (bun test ./src ./collector ./scripts); writes test.xml into FACTORY_JUNIT_DIR when the factory sets it
-	@$(call slot,test) sh -c 'bun test ./src ./collector ./scripts $${FACTORY_JUNIT_DIR:+--reporter=junit --reporter-outfile="$$FACTORY_JUNIT_DIR/test.xml"}'
+test: ## Unit suites (bun test ./src ./collector ./scripts, 4 workers); writes test.xml into FACTORY_JUNIT_DIR when the factory sets it
+	@$(call slot,test) sh -c 'bun test --parallel=4 ./src ./collector ./scripts $${FACTORY_JUNIT_DIR:+--reporter=junit --reporter-outfile="$$FACTORY_JUNIT_DIR/test.xml"}'
 
 check: ## Install (frozen), tool pins, doctor, format check, lint, typecheck + run the test suite
 	bun install --frozen-lockfile

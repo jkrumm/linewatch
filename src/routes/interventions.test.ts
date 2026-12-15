@@ -20,7 +20,7 @@ const { interventionsRoutes } = await import('./interventions.js')
 const { db } = await import('../db/client.js')
 const { resetSharedDb } = await import('../db/test-reset.js')
 
-// Files share one process-global database: start and leave it empty.
+// Under a plain `bun test` files share one database: start and leave it empty.
 beforeAll(resetSharedDb)
 afterAll(resetSharedDb)
 const { event } = await import('../db/schema.js')

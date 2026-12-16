@@ -54,12 +54,6 @@ describe('POST /api/interventions', () => {
     db.delete(event).run()
   })
 
-  test('rejects an unauthenticated write to the historical record', async () => {
-    expect((await post({ action: 'power-cycled the router' }, null)).status).toBe(401)
-    expect((await post({ action: 'power-cycled the router' }, 'wrong')).status).toBe(401)
-    expect(rows()).toHaveLength(0)
-  })
-
   test('defaults to a human intervention, which is what `make intervention` sends', async () => {
     const response = await post({ action: 'swapped the LAN cable', note: 'suspected a bad crimp' })
     expect(response.status).toBe(200)

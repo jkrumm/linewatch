@@ -4,7 +4,6 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '../db/client.js'
 import { event, probeSample, wifiSample } from '../db/schema.js'
 import { config } from '../config.js'
-import { hasValidBearer } from '../lib/auth.js'
 import { outageDetector } from '../services/outage-detector-instance.js'
 import type { TargetCycleResult } from '../services/outage-detector.js'
 import { recordCycleVantage } from '../services/cycle-vantage.js'
@@ -327,7 +326,6 @@ export const probesRoutes = new Elysia().post(
             'true when this batch carried a `cycle` object AND a probe_cycle row was written for it. false with a cycle present means the server dropped it — the collector is ahead of the API. `skipped: true` reports false too: that vantage was stored on the original ingest, so a spool replay finding false there is correct, not a warning.',
           ),
       }),
-      401: z.string(),
     },
     detail: {
       tags: ['Probes'],
@@ -337,9 +335,7 @@ export const probesRoutes = new Elysia().post(
       security: [{ BearerAuth: [] }],
     },
   },
-  ({ body, headers, status }) => {
-    if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
-
+  ({ body }) => {
     // One transaction for the whole cycle. Without it a failure after the
     // sample insert left the samples committed, so the collector's replay hit
     // the `existing` check and returned `skipped` — the vantage, link

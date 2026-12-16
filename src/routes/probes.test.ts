@@ -491,25 +491,6 @@ describe('POST /api/probes — sub-cycle link transitions', () => {
   })
 })
 
-describe('POST /api/probes — bearer', () => {
-  test('no Authorization header is 401 and writes nothing', async () => {
-    const ts = freshTs()
-    const res = await post(batch(ts, ETHERNET), null)
-
-    expect(res.status).toBe(401)
-    expect(samplesAt(ts)).toHaveLength(0)
-    expect(cycleRow(ts)).toBeUndefined()
-  })
-
-  test('a wrong token is 401 — the one route that can forge the record', async () => {
-    const ts = freshTs()
-    const res = await post(batch(ts, ETHERNET), 'not-the-token')
-
-    expect(res.status).toBe(401)
-    expect(samplesAt(ts)).toHaveLength(0)
-  })
-})
-
 function wifiRowsAt(ts: number) {
   return db
     .select()

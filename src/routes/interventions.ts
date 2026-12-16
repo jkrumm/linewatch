@@ -2,7 +2,6 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { db } from '../db/client.js'
 import { event } from '../db/schema.js'
-import { hasValidBearer } from '../lib/auth.js'
 
 /**
  * Records an action on the line — power-cycled the router, swapped the cable,
@@ -65,7 +64,6 @@ export const interventionsRoutes = new Elysia().post(
     body: InterventionBody,
     response: {
       200: z.object({ ok: z.literal(true), id: z.number().int().nullable(), ts: z.number().int() }),
-      401: z.string(),
     },
     detail: {
       tags: ['Events'],
@@ -75,9 +73,7 @@ export const interventionsRoutes = new Elysia().post(
       security: [{ BearerAuth: [] }],
     },
   },
-  ({ body, headers, status }) => {
-    if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
-
+  ({ body }) => {
     const ts = body.ts ?? Date.now()
     const inserted = db
       .insert(event)

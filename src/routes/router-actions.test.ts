@@ -123,24 +123,6 @@ const summary = (outcome: 'complete' | 'partial') => ({
   warnings: [],
 })
 
-describe.each(['/api/router/poll', '/api/router/actions/reconnect', '/api/router/actions/reboot'])(
-  'POST %s bearer check',
-  (path) => {
-    test('rejects a missing and a wrong bearer without touching the router', async () => {
-      let calls = 0
-      const count = () => {
-        calls += 1
-        return Promise.resolve(result({}))
-      }
-      install(liveExecutor(count), () => Promise.resolve(summary('complete')))
-      expect((await post(path, null)).status).toBe(401)
-      expect((await post(path, 'wrong')).status).toBe(401)
-      expect(calls).toBe(0)
-      expect(myRows()).toHaveLength(0)
-    })
-  },
-)
-
 describe('the write gate', () => {
   test.each(['/api/router/actions/reconnect', '/api/router/actions/reboot'])(
     '%s answers 403 while the executor is not live',

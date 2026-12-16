@@ -2,7 +2,6 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { db } from '../db/client.js'
 import { event } from '../db/schema.js'
-import { hasValidBearer } from '../lib/auth.js'
 import type { ActionResult } from '../services/router/actions.js'
 import {
   getRouterExecutor,
@@ -18,8 +17,9 @@ import { routerConfig } from '../services/router/config.js'
  * **All are bearer-gated, and the two actions carry a second, independent gate.**
  * The bearer is the same one `POST /api/probes` and `POST /api/interventions`
  * use — these write to the historical record too, and one of them writes to the
- * line itself. `grep -rn hasValidBearer src/` is the source of truth for that
- * list and `AGENTS.md` follows it, not the other way round.
+ * line itself. The guard is `bearer({ guardedPrefixes })` in `app.ts`, which runs before
+ * parsing and routing; `GUARDED_PREFIXES` there is the source of truth for that list and
+ * `AGENTS.md` follows it, not the other way round. A handler here never sees an unauthenticated request.
  *
  * The second gate is `LINEWATCH_ROUTER_WRITE`, unset by default, which keeps the
  * executor a `NullExecutor` for the whole process. The route gate reads the
@@ -177,7 +177,6 @@ export const routerActionRoutes = new Elysia()
     {
       response: {
         200: z.object({ ok: z.literal(true), outcome: z.enum(['complete', 'partial']) }),
-        401: z.string(),
         409: PollFailureSchema,
         502: PollFailureSchema,
         429: z.object({ error: z.string(), secondsUntilNext: z.number().int() }),
@@ -191,8 +190,7 @@ export const routerActionRoutes = new Elysia()
         security: [{ BearerAuth: [] }],
       },
     },
-    async ({ headers, status }) => {
-      if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
+    async ({ status }) => {
       if (getRouterPoller() === null) {
         return status(503, {
           error: 'router poller not configured',
@@ -229,7 +227,6 @@ export const routerActionRoutes = new Elysia()
     {
       response: {
         200: ActionResultSchema,
-        401: z.string(),
         403: z.object({ error: z.string(), hint: z.string() }),
       },
       detail: {
@@ -241,7 +238,6 @@ export const routerActionRoutes = new Elysia()
       },
     },
     async ({ headers, status }) => {
-      if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
       // Checked here as well as inside the executor. The executor being a
       // NullExecutor is what makes this safe; this check is what makes it
       // *legible* — a 403 naming the switch beats a 200 saying nothing happened.
@@ -264,7 +260,6 @@ export const routerActionRoutes = new Elysia()
     {
       response: {
         200: ActionResultSchema,
-        401: z.string(),
         403: z.object({ error: z.string(), hint: z.string() }),
       },
       detail: {
@@ -276,7 +271,6 @@ export const routerActionRoutes = new Elysia()
       },
     },
     async ({ headers, status }) => {
-      if (!hasValidBearer(headers)) return status(401, 'Unauthorized')
       if (!writesEnabled()) {
         return status(403, {
           error: 'router writes are disabled',

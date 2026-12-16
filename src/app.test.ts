@@ -1,9 +1,22 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { count } from 'drizzle-orm'
+import type { ActionResult, RouterActionExecutor } from './services/router/actions.js'
+import type { RouterClient } from './services/router/client.js'
+import type { RouterPoller } from './services/router/poll.js'
 
 process.env['LINEWATCH_DB'] = ':memory:'
 process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
-const { createApp } = await import('./app.js')
+const { createApp, GUARDED_PREFIXES } = await import('./app.js')
+const { config } = await import('./config.js')
+const { db } = await import('./db/client.js')
+const { resetSharedDb } = await import('./db/test-reset.js')
+const { event, probeSample } = await import('./db/schema.js')
+const { setRouterRuntimeForTest } = await import('./services/router/scheduler.js')
+
+// Under a plain `bun test` files share one database: start and leave it empty.
+beforeAll(resetSharedDb)
+afterAll(resetSharedDb)
 
 const app = createApp({ health: () => Response.json({ status: 'ok', version: 't', reasons: [] }) })
 const request = (path: string, method = 'GET') =>
@@ -34,7 +47,7 @@ describe('the composed app', () => {
       const invalid = await app.handle(
         new Request('http://localhost/api/probes', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
           body: '{}',
         }),
       )
@@ -57,5 +70,167 @@ describe('the composed app', () => {
     }
     expect(document.paths['/health']).toHaveProperty('get')
     expect(Object.values(document.paths).filter((operations) => 'head' in operations)).toEqual([])
+  })
+})
+
+const WRITE_PATHS = [
+  '/api/probes',
+  '/api/interventions',
+  '/api/router/poll',
+  '/api/router/actions/reconnect',
+  '/api/router/actions/reboot',
+] as const
+
+const post = (path: string, authorization: string | null, body = '{}') =>
+  app.handle(
+    new Request(`http://localhost${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(authorization === null ? {} : { authorization }),
+      },
+      body,
+    }),
+  )
+
+const rowCount = () => ({
+  samples: db.select({ n: count() }).from(probeSample).get()?.n,
+  events: db.select({ n: count() }).from(event).get()?.n,
+})
+
+/** An executor and a poller that count how often the router is reached. */
+function installCountingRouter() {
+  const calls = { actions: 0, polls: 0 }
+  const act = () => {
+    calls.actions += 1
+    const result: ActionResult = {
+      ok: true,
+      capability: 'live',
+      outcome: 'executed',
+      steps: [],
+      before: null,
+      detail: 'test',
+    }
+    return Promise.resolve(result)
+  }
+  const executor: RouterActionExecutor = { capability: 'live', reconnect: act, reboot: act }
+  const poller = {
+    poll: () => {
+      calls.polls += 1
+      return Promise.resolve({ outcome: 'complete' })
+    },
+  } as unknown as RouterPoller
+  const client = { status: () => ({ logins: 1 }) } as unknown as RouterClient
+  setRouterRuntimeForTest({ poller, client, executor })
+  return calls
+}
+
+describe('the bearer guard', () => {
+  afterEach(() => {
+    const idle = () =>
+      Promise.resolve<ActionResult>({
+        ok: true,
+        capability: 'null',
+        outcome: 'not_executed',
+        steps: [],
+        before: null,
+        detail: 'idle',
+      })
+    setRouterRuntimeForTest({
+      poller: null,
+      client: null,
+      executor: { capability: 'null', reconnect: idle, reboot: idle },
+    })
+  })
+
+  const refusals: [string, string | null][] = [
+    ['no Authorization header', null],
+    ['a wrong token', 'Bearer not-the-token'],
+    [
+      'the right token with the last character changed',
+      `Bearer ${config.token.slice(0, -1)}${config.token.endsWith('x') ? 'y' : 'x'}`,
+    ],
+    ['the right token one character short', `Bearer ${config.token.slice(0, -1)}`],
+    ['the right token one character long', `Bearer ${config.token}x`],
+    ['the right token under the Basic scheme', `Basic ${config.token}`],
+  ]
+
+  describe.each(WRITE_PATHS)('POST %s', (path) => {
+    test.each(refusals)(
+      'refuses %s with a problem document, before the body is parsed',
+      async (_name, authorization) => {
+        const calls = installCountingRouter()
+        const before = rowCount()
+        const response = await post(path, authorization)
+
+        // `{}` is an invalid body for the probe and intervention routes: still 401, never 422.
+        expect(response.status).toBe(401)
+        expect(response.headers.get('content-type')).toContain('application/problem+json')
+        expect(await response.json()).toMatchObject({ status: 401, type: 'unauthorized' })
+        expect(calls).toEqual({ actions: 0, polls: 0 })
+        expect(rowCount()).toEqual(before)
+      },
+    )
+  })
+
+  test('a refused write to the record stores nothing, even with a valid body', async () => {
+    const before = rowCount()
+    const intervention = await post(
+      '/api/interventions',
+      null,
+      JSON.stringify({ action: 'power-cycled the router' }),
+    )
+    expect(intervention.status).toBe(401)
+    expect(rowCount()).toEqual(before)
+  })
+
+  test('the right token with a valid body reaches the handler', async () => {
+    const response = await post(
+      '/api/interventions',
+      `Bearer ${config.token}`,
+      JSON.stringify({ action: 'power-cycled the router' }),
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ ok: true })
+  })
+
+  test('the right token with an invalid body reaches validation on a probe', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect((await post('/api/probes', `Bearer ${config.token}`)).status).toBe(422)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test.each([
+    '/health',
+    '/api/status',
+    '/api/router',
+    '/api/events',
+    '/api/outages',
+    '/api/speedtests/summary',
+    '/openapi/json',
+  ])('GET %s stays open without a token', async (path) => {
+    expect((await request(path)).status).toBe(200)
+  })
+
+  test('every write route in the OpenAPI document sits under a guarded prefix', async () => {
+    const document = (await (await request('/openapi/json')).json()) as {
+      paths: Record<string, Record<string, { security?: unknown }>>
+    }
+    const guarded = (path: string) =>
+      GUARDED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+    const mustBeGuarded = Object.entries(document.paths).flatMap(([path, operations]) =>
+      Object.entries(operations)
+        .filter(
+          ([method, operation]) =>
+            !['get', 'head'].includes(method) || operation.security !== undefined,
+        )
+        .map(() => path),
+    )
+
+    expect(mustBeGuarded.toSorted()).toEqual([...WRITE_PATHS].toSorted())
+    expect(mustBeGuarded.filter((path) => !guarded(path))).toEqual([])
   })
 })

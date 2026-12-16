@@ -6,12 +6,15 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
 - Bearer auth on the five routes that write to the historical record or to the
   line itself: `POST /api/probes`, `POST /api/interventions`, `POST
   /api/router/poll`, `POST /api/router/actions/reconnect` and `POST
-  /api/router/actions/reboot`. The last two carry a **second, independent gate**,
+  /api/router/actions/reboot`. `bearer({ guardedPrefixes })` in `app.ts` guards them before
+  routing and parsing, so an unauthenticated request is refused with a 401 problem document and is never
+  told the body schema; a handler never checks the token. `GUARDED_PREFIXES` there is the source of truth, and
+  `app.test.ts` fails when a route with a write method or a `security` entry sits outside it: a new write route
+  goes under a prefix. The last two routes carry a **second, independent gate**,
   `LINEWATCH_ROUTER_WRITE`, unset by default: the bearer stops someone else
   acting, the capability switch stops *us* — a bad deploy, a watchdog gone
   wrong, a test pointed at the wrong host. Everything
-  else is open on the tailnet. `grep -rn hasValidBearer src/` is
-  the source of truth; keep this list in sync with it. The token is one plain value of at least
+  else is open on the tailnet. The token is one plain value of at least
   32 characters without whitespace; a shorter one stops the boot.
 - `config.ts` parses the environment with `basalt-server/env`: a wrong value stops the boot naming the
   variable (never the value), an empty one takes the default. Two settings stay lenient by design, the OTLP

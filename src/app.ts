@@ -2,7 +2,8 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { openapi } from '@elysia/openapi'
 import { autoHead } from 'elysia/auto-head'
-import { problemFromError, requestSpan } from 'basalt-server/elysia'
+import { bearer, parseTokens, problemFromError, requestSpan } from 'basalt-server/elysia'
+import { config } from './config.js'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -13,11 +14,29 @@ import { interventionsRoutes } from './routes/interventions.js'
 import { routerRoutes } from './routes/router.js'
 import { routerActionRoutes } from './routes/router-actions.js'
 
+// One plain token in the environment; the name only satisfies the shape. A token shorter than
+// 32 characters or holding whitespace stops the boot here.
+const tokens = parseTokens(`linewatch:${config.token}`, 'LINEWATCH_TOKEN')
+
+/**
+ * The parts of the tree that need the bearer: the five routes that write to the historical record or
+ * act on the line. A prefix matches the path or the path plus a slash, so `GET /api/router` stays open.
+ * A new write route goes under one of these; `app.test.ts` fails when one is left outside.
+ */
+export const GUARDED_PREFIXES = [
+  '/api/probes',
+  '/api/interventions',
+  '/api/router/poll',
+  '/api/router/actions',
+] as const
+
 /** The composition root of the HTTP surface: every route, the OpenAPI document, the error log. */
 export function createApp(deps: { health: () => Response }) {
   return (
     new Elysia()
       .use(requestSpan({ ignorePaths: ['/health'] }))
+      // Synchronous, and before autoHead: an async onRequest ahead of autoHead answers 500 on a route's first request.
+      .use(bearer({ tokens, publicPaths: [], guardedPrefixes: GUARDED_PREFIXES }))
       // Elysia 2 no longer answers HEAD on a GET route by itself.
       .use(autoHead())
       .use(

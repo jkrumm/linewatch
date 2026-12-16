@@ -154,7 +154,7 @@ const environment = z.object({
 })
 
 // Trimmed first, so a blank value counts as unset like an empty one. Not the token: whitespace
-// in it stops the boot (lib/auth.ts).
+// in it stops the boot (app.ts).
 const env = parseEnv(
   environment,
   Object.fromEntries(

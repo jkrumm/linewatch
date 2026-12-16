@@ -18,10 +18,14 @@ afterEach(() => {
 
 describe('heartbeat.ts with a hung API', () => {
   test('fails the API check at its timeout and still pushes `down` naming it', async () => {
+    const actors: Array<string | null> = []
     const hung = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
-      fetch: () => new Promise<Response>(() => {}),
+      fetch: (request) => {
+        actors.push(request.headers.get('x-linewatch-actor'))
+        return new Promise<Response>(() => {})
+      },
     })
     const pushes: URL[] = []
     const kuma = Bun.serve({
@@ -50,6 +54,7 @@ describe('heartbeat.ts with a hung API', () => {
 
     expect(exitCode).toBe(0)
     expect(Date.now() - started).toBeLessThan(10_000)
+    expect(actors).toEqual(['heartbeat'])
     expect(pushes).toHaveLength(1)
     expect(pushes[0]?.searchParams.get('status')).toBe('down')
     expect(pushes[0]?.searchParams.get('msg')).toContain('linewatch API unreachable')

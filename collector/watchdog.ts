@@ -79,6 +79,7 @@ import {
 import {
   actionFault,
   actionRequestHeaders,
+  readRequestHeaders,
   type ActionOutcome,
   eventKindFor,
   ledgerOutcome,
@@ -219,6 +220,7 @@ function log(event: string, fields: Record<string, unknown> = {}): void {
 async function getJson<T>(path: string): Promise<T | null> {
   try {
     const response = await fetch(`${config.apiUrl}${path}`, {
+      headers: readRequestHeaders('watchdog'),
       signal: AbortSignal.timeout(config.apiTimeoutMs),
     })
     if (!response.ok) return null

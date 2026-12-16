@@ -17,6 +17,7 @@ import {
 import {
   actionFault,
   actionRequestHeaders,
+  readRequestHeaders,
   ledgerOutcome,
   notificationMessage,
   notificationStatus,
@@ -2259,6 +2260,10 @@ describe('replaying the 2026-11-27 outage', () => {
       authorization: 'Bearer t',
       'x-linewatch-actor': 'watchdog',
     })
+  })
+
+  test('the reads the watchdog sends name it and carry no token', () => {
+    expect(readRequestHeaders('watchdog')).toEqual({ 'x-linewatch-actor': 'watchdog' })
   })
 
   test('a reboot that already fired is not repeated by exhaustion', () => {

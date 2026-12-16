@@ -49,6 +49,9 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
   `source: api` (a person at `make router-reconnect`, which opens the watchdog's
   human quiet period), `x-linewatch-actor: watchdog` is `source: watchdog` (the ladder's
   own call, which must not). A new automated caller of those routes sends the header.
+  The watchdog and the heartbeat also send it on their GET reads (`watchdog`,
+  `heartbeat`), which the API leaves out of its request spans (`POLLING_ACTORS`,
+  `lib/actor.ts`); a new automated poller sends it too and is added to that list.
 - `wifi_sample` records the radio every 10th cycle (5 min — `system_profiler
   SPAirPortDataType` costs 4.8 s median, so per-cycle is not affordable). Call
   it **an alternate radio path currently attached**, never "the standby path":

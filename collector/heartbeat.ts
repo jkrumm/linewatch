@@ -44,6 +44,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { ACTOR_HEADER } from '../src/lib/actor.js'
 import { DEFAULT_LOG_MAX_BYTES, rotateLogIfNeeded } from './log-rotate.js'
 import { positiveNumberFromEnv } from './env.js'
 import { decideHeartbeat, type StatusSnapshot } from './heartbeat-verdict.js'
@@ -108,6 +109,7 @@ function resolvePushUrl(): string | null {
 async function fetchStatus(): Promise<{ status: StatusSnapshot | null; error: string | null }> {
   try {
     const response = await fetch(`${config.apiUrl}/api/status`, {
+      headers: { [ACTOR_HEADER]: 'heartbeat' },
       signal: AbortSignal.timeout(config.apiTimeoutMs),
     })
     if (!response.ok) return { status: null, error: `GET /api/status returned ${response.status}` }

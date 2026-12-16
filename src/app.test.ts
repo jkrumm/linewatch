@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { recordingTelemetry } from 'basalt-server/test'
 import { count } from 'drizzle-orm'
 import type { ActionResult, RouterActionExecutor } from './services/router/actions.js'
 import type { RouterClient } from './services/router/client.js'
@@ -70,6 +71,36 @@ describe('the composed app', () => {
     }
     expect(document.paths['/health']).toHaveProperty('get')
     expect(Object.values(document.paths).filter((operations) => 'head' in operations)).toEqual([])
+  })
+})
+
+describe('request spans', () => {
+  const spansOf = async (path: string, actor: string | null, method = 'GET') => {
+    const telemetry = recordingTelemetry()
+    try {
+      await app.handle(
+        new Request(`http://localhost${path}`, {
+          method,
+          headers: actor === null ? {} : { 'x-linewatch-actor': actor },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        }),
+      )
+      return telemetry.spans.map((span) => span.name)
+    } finally {
+      telemetry.stop()
+    }
+  }
+
+  test.each(['watchdog', 'heartbeat'])('a GET poll by the %s records none', async (actor) => {
+    expect(await spansOf('/api/status', actor)).toEqual([])
+  })
+
+  test.each([null, 'someone-else'])('a GET with actor %s records one', async (actor) => {
+    expect(await spansOf('/api/status', actor)).toEqual(['GET /api/status'])
+  })
+
+  test('a write by the watchdog is still traced', async () => {
+    expect(await spansOf('/api/probes', 'watchdog', 'POST')).toHaveLength(1)
   })
 })
 

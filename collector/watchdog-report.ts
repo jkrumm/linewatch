@@ -10,6 +10,7 @@
  * when it is not.
  */
 
+import { ACTOR_HEADER } from '../src/lib/actor.js'
 import type { Ledger, LedgerOutcome } from './watchdog-ladder.js'
 
 /**
@@ -19,7 +20,12 @@ import type { Ledger, LedgerOutcome } from './watchdog-ladder.js'
  * rung. Lives here so a test can hold the production path to it.
  */
 export function actionRequestHeaders(token: string): Record<string, string> {
-  return { authorization: `Bearer ${token}`, 'x-linewatch-actor': 'watchdog' }
+  return { authorization: `Bearer ${token}`, [ACTOR_HEADER]: 'watchdog' }
+}
+
+/** Headers for a read: the name only, so the API leaves the poll out of its request spans. */
+export function readRequestHeaders(actor: string): Record<string, string> {
+  return { [ACTOR_HEADER]: actor }
 }
 
 /** What the two action routes can answer. Mirrors `ActionResult['outcome']`. */

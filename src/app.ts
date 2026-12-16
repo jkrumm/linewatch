@@ -4,6 +4,7 @@ import { openapi } from '@elysia/openapi'
 import { autoHead } from 'elysia/auto-head'
 import { bearer, parseTokens, problemFromError, requestSpan } from 'basalt-server/elysia'
 import { config } from './config.js'
+import { ACTOR_HEADER, POLLING_ACTORS } from './lib/actor.js'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -30,11 +31,15 @@ export const GUARDED_PREFIXES = [
   '/api/router/actions',
 ] as const
 
+/** Loopback self-polls: 108,000 spans a week, with no trace context to join. */
+const isPoll = (request: Request) =>
+  request.method === 'GET' && POLLING_ACTORS.includes(request.headers.get(ACTOR_HEADER) ?? '')
+
 /** The composition root of the HTTP surface: every route, the OpenAPI document, the error log. */
 export function createApp(deps: { health: () => Response }) {
   return (
     new Elysia()
-      .use(requestSpan({ ignorePaths: ['/health'] }))
+      .use(requestSpan({ ignorePaths: ['/health'], shouldTrace: (request) => !isPoll(request) }))
       // Synchronous, and before autoHead: an async onRequest ahead of autoHead answers 500 on a route's first request.
       .use(bearer({ tokens, publicPaths: [], guardedPrefixes: GUARDED_PREFIXES }))
       // Elysia 2 no longer answers HEAD on a GET route by itself.

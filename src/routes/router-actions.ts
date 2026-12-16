@@ -2,6 +2,7 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import { db } from '../db/client.js'
 import { event } from '../db/schema.js'
+import { ACTOR_HEADER } from '../lib/actor.js'
 import type { ActionResult } from '../services/router/actions.js'
 import {
   getRouterExecutor,
@@ -49,10 +50,9 @@ const POLL_MIN_INTERVAL_S = 60
  * own reboot (2026-11-27, a 4 h 44 min outage). The header is a label, not an
  * authority — it sits behind the bearer and only ever *removes* the human
  * reading — and the one value it takes is `watchdog`; anything else, or none,
- * is recorded as `api`, which still counts as a person.
+ * is recorded as `api`, which still counts as a person. The same header on a GET
+ * read is not an action source (`app.ts` uses it to leave polls untraced).
  */
-const ACTOR_HEADER = 'x-linewatch-actor'
-
 type ActionSource = 'api' | 'watchdog'
 
 const actionSource = (headers: Record<string, string | undefined>): ActionSource =>

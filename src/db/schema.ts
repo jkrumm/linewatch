@@ -389,7 +389,12 @@ export const routerIntfSample = sqliteTable(
     bytesRx: integer('bytes_rx'),
     bytesTx: integer('bytes_tx'),
   },
-  (t) => [index('router_intf_ts').on(t.ts), index('router_intf_name_ts').on(t.name, t.ts)],
+  (t) => [
+    index('router_intf_ts').on(t.ts),
+    index('router_intf_name_ts').on(t.name, t.ts),
+    // `GET /api/router` reads the newest row per role; without this it scans the table and sorts.
+    index('router_intf_role_ts').on(t.role, t.ts),
+  ],
 )
 
 /**
@@ -439,7 +444,11 @@ export const routerHost = sqliteTable(
     active: integer('active'),
     clientType: text('client_type'),
   },
-  (t) => [index('router_host_ts').on(t.ts)],
+  (t) => [
+    index('router_host_ts').on(t.ts),
+    // `GET /api/router` reads the collector host's newest row; the table is never pruned.
+    index('router_host_ip_ts').on(t.ip, t.ts),
+  ],
 )
 
 /**

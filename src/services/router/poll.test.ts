@@ -547,6 +547,60 @@ describe('readRouterSnapshot', () => {
     expect(snapshot.ports).toBeNull()
   })
 
+  it('reads the newest host and role rows through their indexes, not a scan and sort', () => {
+    const db = createTestDb()
+    const ips = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4', COLLECTOR_IP]
+    db.insert(routerHost)
+      .values(Array.from({ length: 300 }, (_, i) => ({ ts: 1_000 + i, ip: ips[i % ips.length] })))
+      .run()
+    db.insert(routerIntfSample)
+      .values(
+        Array.from({ length: 300 }, (_, i) => ({
+          ts: 1_000 + i,
+          name: i % 2 === 0 ? 'ppp0' : 'br0',
+          role: i % 2 === 0 ? ('wan' as const) : ('lan' as const),
+        })),
+      )
+      .run()
+
+    // The statements the real read prepares, so the plan is the one production gets.
+    const prepared: string[] = []
+    const client = db.$client
+    const prepare = client.prepare.bind(client)
+    client.prepare = ((sql: string) => {
+      prepared.push(sql)
+      return prepare(sql)
+    }) as typeof client.prepare
+    const snapshot = readRouterSnapshot(db, {
+      collectorHostIp: COLLECTOR_IP,
+      staleAfterMs: STALE_AFTER_MS,
+      now: 2_000,
+    })
+    client.prepare = prepare as typeof client.prepare
+
+    const planOf = (table: string) => {
+      const sql = prepared.find((s) => s.includes(`from "${table}"`) && s.includes('where'))
+      if (sql === undefined) throw new Error(`no where-read of ${table} was prepared`)
+      const binds = Array.from({ length: sql.split('?').length - 1 }, () => 1)
+      return client
+        .query(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...binds)
+        .map((r) => (r as { detail: string }).detail)
+        .join('\n')
+    }
+    const hostPlan = planOf('router_host')
+    const rolePlan = planOf('router_intf_sample')
+    expect(hostPlan).toContain('USING INDEX router_host_ip_ts')
+    expect(hostPlan).not.toContain('TEMP B-TREE')
+    expect(rolePlan).toContain('USING INDEX router_intf_role_ts')
+    expect(rolePlan).not.toContain('TEMP B-TREE')
+
+    // Same answers as the scan gave: the newest row of each.
+    expect(snapshot.collector?.value).toMatchObject({ ts: 1_299, ip: COLLECTOR_IP })
+    expect(snapshot.wan?.value).toMatchObject({ ts: 1_298, role: 'wan' })
+    expect(snapshot.lan?.value).toMatchObject({ ts: 1_299, role: 'lan' })
+  })
+
   it('serves a fresh poll as current', async () => {
     const now = 1_000_000
     const { db, poller } = makePoller(new FakeRouter(), () => now)

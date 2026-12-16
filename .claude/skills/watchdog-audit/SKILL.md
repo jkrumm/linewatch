@@ -307,17 +307,16 @@ anchor read as `partial`, tore the ladder down and wrote a false `self_recovery`
 
 **6d — Documentation that has drifted from the source of truth.**
 
-Count guard *sites*, not mentions. The naive `grep -c hasValidBearer` returns 6
-against 5 guards, because `router-actions.ts` carries a doc comment citing the
-grep — a check that disagrees with the truth it validates, permanently, and
-trains the reader to ignore it.
+The guard is one list, `GUARDED_PREFIXES` in `src/app.ts` (`bearer({ guardedPrefixes })`), not a
+call in each handler; `src/app.test.ts` ties it to the OpenAPI document, so a write route
+outside it fails `make check`. Compare the list with the routes AGENTS.md names.
 
 ```bash
-grep -rn "if (!hasValidBearer" src/ | tee /dev/stderr | wc -l
+grep -n -A6 "export const GUARDED_PREFIXES" src/app.ts
 grep -n "routes that write to the historical record" src/AGENTS.md
 ```
 
-The `grep` is authoritative; AGENTS.md follows it, never the reverse.
+The list is authoritative; AGENTS.md follows it, never the reverse.
 
 **6f — An append with no bound.** `spoolMaxLines` was declared in `watchdog.ts`
 and read by nothing, so a wrong push URL would have grown

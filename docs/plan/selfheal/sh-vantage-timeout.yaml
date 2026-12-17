@@ -1,0 +1,18 @@
+title: "Vantage: commands get 5 s, so a loaded host is not read as off the home line"
+kind: bug
+paths:
+  - collector/vantage.ts
+  - collector/vantage.test.ts
+facts:
+  why: |-
+    With the host at a load average of 16 to 19 on 2026-12-16, netstat (22:55:05 UTC) and networksetup (23:01:06 UTC) each ran past the 2 s bound in captureVantage and were logged vantage.command_timeout. The vantage then has onHomeLine null, the ladder classes that as off_home_line, and at 23:01 UTC it confirmed a 15 s "outage" on a healthy line and wrote a watchdog_outage_summary for it.
+  what: |-
+    collector/vantage.ts:558 (const timeoutMs = options.timeoutMs ?? 2000) and collector/vantage.test.ts.
+  change: |-
+    Raise the default to 5000 in collector/vantage.ts. Both callers use the default (collector/probe.ts:364, collector/watchdog.ts:339); check that 5 s fits inside the watchdog tick deadline and the collector's cycle deadline and say so in the ship.
+  acceptance: |-
+    collector/vantage.test.ts pins the default at 5000. `make check` passes. After the pull in the main clone `make collector-setup` and `make watchdog-setup` ran. The collector, heartbeat and watchdog run from the main clone, not a release: after the push, `git pull --ff-only` in the main clone on the mini, then the setup target named in acceptance (AGENTS.md "Deploy", "Still manual"). Never run a setup target from a worktree.
+  decided: |-
+    5 s: the filer's; the watchdog ticks every 15 s and the collector cycles every 30 s.
+  not: |-
+    Any change to how a null vantage is classed.

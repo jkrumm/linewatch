@@ -1,0 +1,22 @@
+title: "Router poller: a changed firmware version is an event"
+kind: feature
+paths:
+  - src/services/router/poll.ts
+  - src/services/router/parse.ts
+  - src/services/router/parse.test.ts
+  - src/services/router/poll.test.ts
+  - src/services/router/fixtures.ts
+facts:
+  why: |-
+    On 2026-12-16 the router dropped its WAN for 5.5 minutes (22:51:00 to 22:56:27 UTC, most likely a firmware update: 800.0.22 before, 800.0.23 after) while it kept answering the mini on the LAN at under 1 ms. The owner power-cycled it by hand. The armed watchdog never opened a ladder; reconnect was due at 180 s and reboot at 270 s.
+    The firmware change is an inference: the only earlier reading is a note from 2026-11-23, because the poller does not read the version. An outage caused by an update pushed from outside looks like a router fault in the record, and the next one will too.
+  what: |-
+    src/services/router/poll.ts (the read plan at 79-88, the wan_session_restart event at 433 as the pattern for a derived event), src/services/router/parse.ts, their tests, src/services/router/fixtures.ts. Read src/services/router/AGENTS.md first.
+  change: |-
+    Add one read of the device-info object to the poll plan, last in the order so a lost session costs no other reading. The home router's read-only CLI reads the same fields as modelName, softwareVersion, hardwareVersion and upTime of the first row; find the object name with a read of the router's object list through the existing client, not by guessing. Parse softwareVersion and upTime only. When softwareVersion differs from the one in the newest firmware event in the event table, write one event (kind link_change, source router-poller, reason firmware_change, with from, to and upTimeS); the first reading ever writes one with from null. No new table and no new column. A failed or empty read writes nothing and is a poll warning like the other reads.
+  acceptance: |-
+    src/services/router/poll.test.ts holds a test in which two polls report different softwareVersion values and exactly one firmware_change event with from and to is stored, and one in which the read is empty and no event is stored. `make check` passes. After `make deploy`, `curl -s 'http://127.0.0.1:7731/api/events?limit=200' | grep -c firmware_change` prints 1 or more within 20 minutes.
+  decided: |-
+    An event, not a table: the filer's; a version changes a few times a year. The watchdog does not read it and no rung waits for it: the reboot rung asks the router's own firmware to restart, which a router in the middle of an update refuses or does not hear, so a hold would add a gate without removing a risk. The filer's. No serial number, MAC or other device identifier is stored (public repo, AGENTS.md "Conventions").
+  not: |-
+    Any use of the version by the ladder. The collector side of the incident: rows sh-ping-evidence, sh-anchor-fresh, sh-heartbeat-wan.

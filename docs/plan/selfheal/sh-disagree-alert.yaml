@@ -1,0 +1,24 @@
+title: "Watchdog: its own probe all-down against a fresh record that says up, held 180 s, turns the watchdog monitor down"
+kind: bug
+seat: {role: lead, moveUp: true}
+after: [sh-anchor-fresh]
+paths:
+  - collector/watchdog-ladder.ts
+  - collector/watchdog-ladder.test.ts
+  - collector/watchdog-report.ts
+  - collector/watchdog-report.test.ts
+  - docs/watchdog-spec.md
+facts:
+  why: |-
+    On 2026-12-16 the router dropped its WAN for 5.5 minutes (22:51:00 to 22:56:27 UTC, most likely a firmware update: 800.0.22 before, 800.0.23 after) while it kept answering the mini on the LAN at under 1 ms. The owner power-cycled it by hand. The armed watchdog never opened a ladder; reconnect was due at 180 s and reboot at 270 s.
+    After row sh-anchor-fresh a stale record no longer vouches for the WAN. One silent state is left: the watchdog's own probe reads every WAN anchor at 0 while a fresh record reads them up. classify returns partial, partial is healthy (collector/watchdog-ladder.ts:926 and 1268), and the tick note says "healthy" for as long as it lasts. Refusing to act there is deliberate (one flaky observer must not reboot the router); saying nothing is not.
+  what: |-
+    collector/watchdog-ladder.ts (classify 491-550, decide, the healthy test at 926 and 1268, the ledger shape it writes), collector/watchdog-report.ts (what the watchdog monitor is pushed), their tests, docs/watchdog-spec.md section 6.
+  change: |-
+    Track in decide(), through the ledger, since when the watchdog's own measured probe has had every WAN anchor at 0 while a fresh record had none at 0. When that has held for policy.observeS (180 s): write one note event (action watchdog_sources_disagree, with both readings) and report the watchdog's own monitor down with that reason on every tick until either source changes; then write one closing note. No rung is authorised by this state, no T0 is set, and the reboot budget and latch are not touched. The state transition lives in decide(), not the runner (collector/AGENTS.md).
+  acceptance: |-
+    collector/watchdog-ladder.test.ts holds a test that walks 13 ticks of 15 s with the watchdog's own probe all-down and a fresh record all-up: no action on any tick, the disagreement note exactly once at 180 s, the monitor verdict down from then on, and one closing note on the first tick where the sources agree. `make check` passes. After the pull in the main clone `make watchdog-setup` ran and `make watchdog-status` prints a tick. The collector, heartbeat and watchdog run from the main clone, not a release: after the push, `git pull --ff-only` in the main clone on the mini, then the setup target named in acceptance (AGENTS.md "Deploy", "Still manual"). Never run a setup target from a worktree.
+  decided: |-
+    Alert only, never a rung: the filer's, against the earlier proposal to let the watchdog's own probe win after N ticks. Reason: collector/watchdog.ts:323-329 names two-source agreement as what keeps one flaky observer from causing a reboot, and row sh-anchor-fresh already covers the incident. Revert: git revert of this row's commit.
+  not: |-
+    Stale record samples: row sh-anchor-fresh.

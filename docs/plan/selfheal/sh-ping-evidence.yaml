@@ -1,0 +1,22 @@
+title: "Collector and watchdog: ping never resolves names, and a ping killed at its deadline leaves its output in the log"
+kind: bug
+after: [sh-anchor-fresh]
+paths:
+  - collector/probe.ts
+  - collector/watchdog.ts
+  - collector/bounded-spawn.ts
+  - collector/bounded-spawn.test.ts
+facts:
+  why: |-
+    On 2026-12-16 the router dropped its WAN for 5.5 minutes (22:51:00 to 22:56:27 UTC, most likely a firmware update: 800.0.22 before, 800.0.23 after) while it kept answering the mini on the LAN at under 1 ms. The owner power-cycled it by hand. The armed watchdog never opened a ladder; reconnect was due at 180 s and reboot at 270 s.
+    In that window every WAN ping of the collector (20 packets, 0.2 s apart, -W 1000) was killed at its 7 s deadline, 51 times in 17 cycles, and logged ping.deadline with no output. A ping to a black-holed address with the same arguments ends in 5.1 s (measured 2026-12-17 against 192.0.2.1), so something stretched the run. The likely cause is ping resolving the name of the router that sent ICMP errors while DNS was dead; nobody can tell, because spawnBounded throws the partial output away.
+  what: |-
+    collector/probe.ts:289-306 (pingTarget builds the arguments and logs ping.deadline), collector/watchdog.ts:287-306 (ping builds ping and ping6 arguments and logs ping.timeout), collector/bounded-spawn.ts:37-42 (the deadline branch resolves stdout: ''), collector/bounded-spawn.test.ts.
+  change: |-
+    Add -n to the ping arguments in collector/probe.ts and to both ping and ping6 in collector/watchdog.ts. In collector/bounded-spawn.ts collect stdout as it arrives so the deadline branch returns what the child had printed; it must still not await the pipe or the exit after the kill. Log the first 600 characters of that partial output as field partial on ping.deadline (probe.ts) and ping.timeout (watchdog.ts). A killed ping stays unmeasured: do not parse the partial output into a sample.
+  acceptance: |-
+    collector/bounded-spawn.test.ts holds a test in which a child prints a line, then sleeps past the deadline, and the result has timedOut true and that line in stdout. `make check` passes. After the pull in the main clone, `make collector-setup` and `make watchdog-setup` ran there and `ps -ax -o command | grep -c 'ping -n'` taken during a cycle is above 0. The collector, heartbeat and watchdog run from the main clone, not a release: after the push, `git pull --ff-only` in the main clone on the mini, then the setup target named in acceptance (AGENTS.md "Deploy", "Still manual"). Never run a setup target from a worktree.
+  decided: |-
+    -n on every ping, and partial output kept only as a log field: the filer's. A killed ping stays unmeasured, as collector/AGENTS.md states.
+  not: |-
+    What a decision does with an unmeasured WAN anchor: rows sh-anchor-fresh and sh-heartbeat-wan do it.

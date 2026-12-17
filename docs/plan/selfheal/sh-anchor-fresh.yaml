@@ -1,0 +1,22 @@
+title: "Watchdog: a record sample older than the stale bound is no evidence, per anchor"
+kind: bug
+seat: {role: lead, moveUp: true}
+paths:
+  - collector/watchdog-ladder.ts
+  - collector/watchdog-ladder.test.ts
+  - collector/watchdog.ts
+  - docs/watchdog-spec.md
+facts:
+  why: |-
+    On 2026-12-16 the router dropped its WAN for 5.5 minutes (22:51:00 to 22:56:27 UTC, most likely a firmware update: 800.0.22 before, 800.0.23 after) while it kept answering the mini on the LAN at under 1 ms. The owner power-cycled it by hand. The armed watchdog never opened a ladder; reconnect was due at 180 s and reboot at 270 s.
+    The collector's WAN pings were all unmeasured in that window, so it stored only gateway samples. GET /api/status returns the newest sample of each target at any age (src/routes/status.ts:116-139, each with its ts), and the ladder tests freshness once, on newestSampleTs over all targets (collector/watchdog-ladder.ts:478-482). The fresh gateway sample kept the record fresh, so WAN samples from 22:50:33 UTC read as "WAN up" for 5.5 minutes. The watchdog's own probe saw the loss, the two sources disagreed, classify returned partial (collector/watchdog-ladder.ts:513-547), and partial counts as healthy.
+  what: |-
+    collector/watchdog-ladder.ts: AnchorState (217-225), RecordEvidence, freshRecord (478-482), classify (491-550). collector/watchdog.ts:259-281 (fetchRecord maps lastSamples to anchors and drops ts). collector/watchdog-ladder.test.ts. docs/watchdog-spec.md section 6.
+  change: |-
+    Carry each record sample's ts from fetchRecord into the record's gateway and WAN anchors. In the ladder, a record anchor whose ts is older than policy.staleSampleS is removed before any decision reads it. A record with no WAN anchor left has no WAN reading: for the WAN question classify treats the record as absent, exactly as it already does when the record is null (the watchdog's own probe decides alone). A record whose gateway anchor is stale has no gateway reading. The overall freshRecord test stays. Read every other reader of record anchors in the file (the blockers from line 760, the gateway reading, the outage dating) and apply the same rule where it reads a count; say in the ship which ones changed. Add a dated subsection to docs/watchdog-spec.md section 6 with the incident and the rule.
+  acceptance: |-
+    collector/watchdog-ladder.test.ts holds a test built from the incident: record newestSampleTs 10 s old through a gateway anchor with 20 received, three WAN anchors with 20 received and ts 300 s old, the watchdog's own probe with gateway 3 received, three WAN anchors 0 received and v6 unmeasured; classify returns wan_down_v6_unknown, and decide walked tick by tick authorises the reconnect rung at observeS. A second test with the same record and WAN anchors 10 s old still returns partial. `make check` passes. After the pull in the main clone `make watchdog-setup` ran and `make watchdog-status` prints a tick. The collector, heartbeat and watchdog run from the main clone, not a release: after the push, `git pull --ff-only` in the main clone on the mini, then the setup target named in acceptance (AGENTS.md "Deploy", "Still manual"). Never run a setup target from a worktree.
+  decided: |-
+    The stale bound is the existing policy.staleSampleS (90 s), per anchor: the filer's. The watchdog's own probe alone may open the ladder when the record has no fresh WAN reading, as it already may when the record is unreadable: the filer's, on the owner's words of 2026-12-16 ("It's very, very insanely important that we are self healing") and 2026-12-17 ("They are very important, so please just fill them").
+  not: |-
+    Two fresh sources that disagree: row sh-disagree-alert. The heartbeat's verdict: row sh-heartbeat-wan. No change to rung timing, the reboot budget or the latch.

@@ -3,6 +3,8 @@ kind: bug
 paths:
   - collector/vantage.ts
   - collector/vantage.test.ts
+issue: 7939
+outcome: done
 facts:
   why: |-
     With the host at a load average of 16 to 19 on 2026-12-16, netstat (22:55:05 UTC) and networksetup (23:01:06 UTC) each ran past the 2 s bound in captureVantage and were logged vantage.command_timeout. The vantage then has onHomeLine null, the ladder classes that as off_home_line, and at 23:01 UTC it confirmed a 15 s "outage" on a healthy line and wrote a watchdog_outage_summary for it.

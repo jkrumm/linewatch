@@ -44,6 +44,7 @@ type Status = {
   up: boolean
   newestSampleTs: number | null
   speedtestRunning: boolean
+  wanTargets: string[]
   vantage: { linkWatchS: number | null; onHomeLine: boolean | null } | null
 }
 
@@ -61,6 +62,14 @@ describe('GET /api/status', () => {
     expect(body.up).toBe(true)
     expect(body.newestSampleTs).toBeNull()
     expect(body.vantage).toBeNull()
+  })
+
+  test('wanTargets names the configured WAN anchors, sampled or not', async () => {
+    const { config } = await import('../config.js')
+    const expected = config.targets
+      .filter((target) => target.scope === 'wan')
+      .map((target) => target.name)
+    expect((await get()).wanTargets).toEqual(expected)
   })
 
   test('speedtestRunning is false while nothing is saturating the line', async () => {

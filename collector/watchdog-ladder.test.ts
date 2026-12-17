@@ -2542,6 +2542,22 @@ describe('the probe and the record contradicting each other', () => {
     expect(out[13]!.disagreement.event).toBe('closed')
   })
 
+  test('an unmeasured anchor beside a gateway measured at 0 ends it', () => {
+    const out = walk(15, (tick, now) =>
+      tick === 13
+        ? {
+            self: self({
+              probeTs: now,
+              gateway: { target: 'gateway', received: 0 },
+              wanAnchors: [{ target: 'cloudflare', received: null }, ...ALL_WAN_DOWN.slice(1)],
+            }),
+          }
+        : {},
+    )
+    expect(out[13]!.disagreement.event).toBe('closed')
+    expect(out[13]!.disagreement.active).toBe(false)
+  })
+
   test('the clock survives a restart through the ledger', () => {
     const first = walk(8)
     const resumed = decide(tickInput(T0 + 12 * 15_000, first[7]!.ledger, { heldTicks: 1 }))

@@ -659,8 +659,13 @@ function trackDisagreement(
 
   // A tick whose probe measured nothing (a ping killed at its deadline) is not a change in either
   // source: it carries the state forward, as `advance` does for an unmeasured gateway tick, and only
-  // a measured tick, a stale or changed record, or an answering gateway ends it.
-  if (!holds && previous !== null && measuredSelf(input.self) === null) {
+  // a measured tick, a stale or changed record, or a gateway measured at 0 ends it.
+  if (
+    !holds &&
+    previous !== null &&
+    measuredSelf(input.self) === null &&
+    input.self?.gateway.received !== 0
+  ) {
     const usableRecord = freshRecord(input)
     if (
       usableRecord !== null &&

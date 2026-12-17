@@ -450,7 +450,8 @@ loads). When it has held `observeS` (180 s) the outcome carries `disagreement.ev
 writes one `watchdog_sources_disagree` note with both readings; while it stands the watchdog's own monitor is
 pushed `down` on every notification, with `own probe all-down, record up` leading the message. The first tick on which it
 no longer holds (either source changed, the record went stale, the gateway stopped answering) writes one
-`watchdog_sources_agree` note and the monitor reads up again. A disagreement that ends before `observeS`
+`watchdog_sources_agree` note and the monitor reads up again. A tick on which the probe measured nothing (a ping killed at its
+deadline) is neither: it carries the state forward. A disagreement that ends before `observeS`
 writes nothing. No rung is authorised by this state, no T0 is set, and the reboot budget and the latch are
 untouched. Tested in `collector/watchdog-ladder.test.ts`: 13 ticks of 15 s with the probe all-down and a fresh record all-up.
 

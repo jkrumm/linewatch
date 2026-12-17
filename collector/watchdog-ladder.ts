@@ -657,6 +657,28 @@ function trackDisagreement(
   const previous = ledger.sourcesDisagree ?? null
   const holds = sourcesDisagree(input)
 
+  // A tick whose probe measured nothing (a ping killed at its deadline) is not a change in either
+  // source: it carries the state forward, as `advance` does for an unmeasured gateway tick, and only
+  // a measured tick, a stale or changed record, or an answering gateway ends it.
+  if (!holds && previous !== null && measuredSelf(input.self) === null) {
+    const usableRecord = freshRecord(input)
+    if (
+      usableRecord !== null &&
+      usableRecord.wanAnchors.length > 0 &&
+      classify(input) === 'healthy'
+    ) {
+      return {
+        ledger,
+        report: {
+          active: previous.noted,
+          event: null,
+          since: previous.since,
+          readings: { self: null, record: usableRecord.wanAnchors },
+        },
+      }
+    }
+  }
+
   if (!holds) {
     if (previous === null) return { ledger, report: NO_DISAGREEMENT }
     const report: DisagreementReport = previous.noted

@@ -2498,6 +2498,50 @@ describe('the probe and the record contradicting each other', () => {
     expect(out[9]!.ledger.sourcesDisagree?.since).toBe(T0 + 9 * 15_000)
   })
 
+  test('a tick whose probe measured nothing carries the state forward, neither ending nor restarting it', () => {
+    const out = walk(19, (tick, now) =>
+      tick === 13
+        ? {
+            self: self({
+              probeTs: now,
+              wanAnchors: [
+                { target: 'cloudflare', received: null },
+                { target: 'google', received: 0 },
+                { target: 'quad9', received: 0 },
+              ],
+            }),
+          }
+        : {},
+    )
+    expect(out[13]!.disagreement.active).toBe(true)
+    expect(out.map((o) => o.disagreement.event).filter((event) => event !== null)).toEqual([
+      'opened',
+    ])
+    expect(out.slice(12).every((o) => o.disagreement.active)).toBe(true)
+    expect(out[18]!.disagreement.since).toBe(T0)
+  })
+
+  test('an unmeasured probe against a record that now reads a loss ends it', () => {
+    const out = walk(15, (tick, now) =>
+      tick === 13
+        ? {
+            self: self({
+              probeTs: now,
+              wanAnchors: [{ target: 'cloudflare', received: null }, ...ALL_WAN_DOWN.slice(1)],
+            }),
+            record: record({
+              newestSampleTs: now - 5_000,
+              wanAnchors: [
+                { target: 'cloudflare', received: 0 },
+                { target: 'google', received: 20 },
+              ],
+            }),
+          }
+        : {},
+    )
+    expect(out[13]!.disagreement.event).toBe('closed')
+  })
+
   test('the clock survives a restart through the ledger', () => {
     const first = walk(8)
     const resumed = decide(tickInput(T0 + 12 * 15_000, first[7]!.ledger, { heldTicks: 1 }))

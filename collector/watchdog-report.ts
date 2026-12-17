@@ -142,7 +142,7 @@ export interface NotificationSubject {
  *
  * Down means **the watchdog has stopped being able to help**, not that the line
  * is bad — the line has its own monitor, and that one is silence-means-down.
- * Only four things qualify: it has latched itself out of service, its ledger is
+ * Only five things qualify: it has latched itself out of service, its ledger is
  * unreadable (so it has stood itself down), it has run out of ladder and is
  * asking for a human, a rung it tried was refused or failed — during a real
  * outage that is a defect in the path this exists to use, and waiting for the

@@ -12,7 +12,8 @@
  * Three outcomes, and the difference between them is the whole job:
  * - **explicit `down`** — the push can land and something is wrong that the
  *   record can name: API unreachable, collector dead or never delivered, or a
- *   real gateway/WAN outage. A dead collector must not read as an outage.
+ *   real gateway/WAN outage, or a WAN anchor the collector has stopped measuring.
+ *   A dead collector must not read as an outage.
  * - **`up`** — fresh record, measuring the home line, no outage open.
  * - **`skip`** — push nothing. The line is gone or the mini is measuring
  *   something else (Wi-Fi failover, unknown vantage): unknowable, so neither up
@@ -40,6 +41,7 @@ export type HeartbeatReason =
   | 'off_home_line'
   | 'gateway_outage'
   | 'wan_outage'
+  | 'wan_unmeasured'
   | 'ok'
 
 export interface HeartbeatVerdict {
@@ -102,6 +104,12 @@ export interface HeartbeatInput {
   staleSampleMs: number
   /** Per-cycle loss share (0–100) at or above which a cycle is flagged in the message. */
   degradedLossPct: number
+  /**
+   * The WAN anchors the collector is configured to probe, by name. One with no
+   * sample on record is unmeasured, same as a stale one. Optional, so a caller
+   * with no anchor list keeps the checks it had.
+   */
+  wanTargets?: readonly string[]
 }
 
 function humanDuration(ms: number): string {
@@ -136,6 +144,39 @@ function newestSampleTs(samples: readonly StatusSample[]): number | null {
 
 function pathLabel(vantage: StatusVantage): string {
   return `${vantage.pathIf ?? 'none'}/${vantage.pathClass ?? 'unknown'}/${vantage.linkMedia ?? 'unknown'}`
+}
+
+interface UnmeasuredWan {
+  target: string
+  /** null when the anchor has no sample on record at all. */
+  ageMs: number | null
+}
+
+/**
+ * The WAN anchors the record does not show as measured now. The newest-sample
+ * check above passes on the gateway alone, so a router whose WAN drops while
+ * its LAN answers keeps a fresh record and stale anchors; this is the check
+ * that reads them.
+ */
+function unmeasuredWan(input: HeartbeatInput, samples: readonly StatusSample[]): UnmeasuredWan[] {
+  const unmeasured: UnmeasuredWan[] = []
+  for (const sample of samples) {
+    if (sample.scope !== 'wan') continue
+    const ageMs = input.now - sample.ts
+    if (ageMs > input.staleSampleMs) unmeasured.push({ target: sample.target, ageMs })
+  }
+  for (const target of input.wanTargets ?? []) {
+    const measured = samples.some((sample) => sample.scope === 'wan' && sample.target === target)
+    if (!measured) unmeasured.push({ target, ageMs: null })
+  }
+  return unmeasured
+}
+
+function describeUnmeasured(unmeasured: readonly UnmeasuredWan[]): string {
+  const parts = unmeasured.map(({ target, ageMs }) =>
+    ageMs === null ? `${target} never sampled` : `${target} ${humanDuration(ageMs)} old`,
+  )
+  return `WAN unmeasured: ${parts.join(', ')} (collector running, its WAN probes not landing)`
 }
 
 export function decideHeartbeat(input: HeartbeatInput): HeartbeatVerdict {
@@ -232,6 +273,11 @@ export function decideHeartbeat(input: HeartbeatInput): HeartbeatVerdict {
       reason: 'wan_outage',
       msg: `WAN down ${humanDuration(now - wanOutage.startedAt)} (${wanOutage.cycles} cycles: ${wanOutage.evidence.join(',')})${gatewayNote}`,
     }
+  }
+
+  const unmeasured = unmeasuredWan(input, status.lastSamples)
+  if (unmeasured.length > 0) {
+    return { status: 'down', reason: 'wan_unmeasured', msg: describeUnmeasured(unmeasured) }
   }
 
   return { status: 'up', reason: 'ok', msg: upMessage(input, status, age) }

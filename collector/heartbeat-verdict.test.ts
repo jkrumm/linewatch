@@ -231,6 +231,41 @@ describe('decideHeartbeat', () => {
     expect(verdict.msg).toContain('DEGRADED 45% loss')
   })
 
+  /**
+   * The 2026-12-16 shape: the router's WAN dropped for 5.5 minutes while its LAN
+   * answered. The gateway sample is fresh, so the newest-sample check passes,
+   * and the anchors are stale. That must not read as up.
+   */
+  test('a fresh record with stale WAN anchors is down, not up', () => {
+    const verdict = decide({
+      status: snapshot({
+        lastSamples: samples(NOW - 15_000, [
+          {},
+          { ts: NOW - 300_000 },
+          { ts: NOW - 300_000 },
+          { ts: NOW - 300_000 },
+        ]),
+      }),
+      wanTargets: ['cloudflare', 'google', 'quad9'],
+    })
+    expect(verdict.status).toBe('down')
+    expect(verdict.reason).toBe('wan_unmeasured')
+    expect(verdict.msg).toContain('cloudflare 5m old')
+    expect(verdict.msg).toContain('quad9 5m old')
+  })
+
+  test('a configured WAN anchor with no sample at all is down', () => {
+    const verdict = decide({ wanTargets: ['cloudflare', 'google', 'quad9', 'akamai'] })
+    expect(verdict.status).toBe('down')
+    expect(verdict.reason).toBe('wan_unmeasured')
+    expect(verdict.msg).toContain('akamai never sampled')
+  })
+
+  test('every configured WAN anchor measured fresh stays up', () => {
+    const verdict = decide({ wanTargets: ['cloudflare', 'google', 'quad9'] })
+    expect(verdict.status).toBe('up')
+  })
+
   test('a failed speed test is named rather than dropped from the message', () => {
     const verdict = decide({
       status: snapshot({

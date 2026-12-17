@@ -61,6 +61,12 @@ const config = {
   /** Three probe cycles. Two missed cycles are a hiccup; three are a collector that is not running. */
   staleSampleMs: positiveNumberFromEnv('LINEWATCH_HEARTBEAT_STALE_MS', 90_000),
   degradedLossPct: positiveNumberFromEnv('LINEWATCH_DEGRADED_LOSS_PCT', 20),
+  /**
+   * The WAN anchors collector/probe.ts probes (scope `wan`), by name. Named here
+   * rather than imported, so this monitor does not load the probe: a new anchor
+   * goes in both places.
+   */
+  wanTargets: ['cloudflare', 'google', 'quad9'],
   /** Local call — generous enough for a loaded container, short enough to stay well inside the run budget. */
   apiTimeoutMs: positiveNumberFromEnv('LINEWATCH_HEARTBEAT_API_TIMEOUT_MS', 5_000),
   /**
@@ -160,6 +166,7 @@ async function main(): Promise<void> {
       now: Date.now(),
       staleSampleMs: config.staleSampleMs,
       degradedLossPct: config.degradedLossPct,
+      wanTargets: config.wanTargets,
     })
     log('heartbeat.dry_run', { ...verdict, pushUrlResolved: pushUrl !== null })
     // A verdict of `down` is a correct answer to the question asked, not a
@@ -182,6 +189,7 @@ async function main(): Promise<void> {
     now: Date.now(),
     staleSampleMs: config.staleSampleMs,
     degradedLossPct: config.degradedLossPct,
+    wanTargets: config.wanTargets,
   })
 
   if (verdict.status === 'skip') {

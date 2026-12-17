@@ -292,6 +292,8 @@ async function ping(addr: string, name: string, v6: boolean): Promise<AnchorStat
   const binary = v6 ? 'ping6' : 'ping'
   const args = [
     binary,
+    // `-n`: numeric output, so no reverse lookup runs inside the ping.
+    '-n',
     '-c',
     String(config.pingCount),
     '-i',
@@ -306,7 +308,11 @@ async function ping(addr: string, name: string, v6: boolean): Promise<AnchorStat
     const { stdout, timedOut } = await spawnBounded(args, config.pingTimeoutMs)
     // A killed ping produced no summary: unmeasured, not loss.
     if (timedOut) {
-      log('ping.timeout', { target: name, timeoutMs: config.pingTimeoutMs })
+      log('ping.timeout', {
+        target: name,
+        timeoutMs: config.pingTimeoutMs,
+        partial: stdout.slice(0, 600),
+      })
       return { target: name, received: null }
     }
     // 100% loss exits non-zero and prints no round-trip line but does print the

@@ -287,8 +287,10 @@ function log(event: string, fields: Record<string, unknown> = {}): void {
  * than recorded as a value nobody observed.
  */
 async function pingTarget(target: Target): Promise<TargetSample | null> {
+  // `-n`: numeric output, so no reverse lookup runs inside the ping.
   const args = [
     'ping',
+    '-n',
     '-c',
     String(config.pingCount),
     '-i',
@@ -303,7 +305,11 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
     const bounded = await spawnBounded(args, deadlineMs)
     // Killed at the deadline: a wedged ping, not a slow one. Its partial output has no summary line.
     if (bounded.timedOut) {
-      log('ping.deadline', { target: target.name, deadlineMs })
+      log('ping.deadline', {
+        target: target.name,
+        deadlineMs,
+        partial: bounded.stdout.slice(0, 600),
+      })
       return null
     }
     stdout = bounded.stdout

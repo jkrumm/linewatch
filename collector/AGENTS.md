@@ -57,7 +57,8 @@ call in either pusher needs its own deadline.
 
 **The probe is bounded the same way.** Each `ping` runs under `spawnBounded` with
 `pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline`
-and the target goes unmeasured. Each cycle runs under `withDeadline` at one probe interval
+and the target goes unmeasured. The probe and watchdog pings run with `-n`, and a killed run's output
+is logged as `partial`, never parsed. Each cycle runs under `withDeadline` at one probe interval
 (`collector/probe-deadline.ts`); a cycle past it is logged `cycle.deadline`, its signal is aborted, and
 it stands down before touching the link sampler, so the next interval runs. `spawnBounded` is tested with
 a real never-exiting `sleep`; `withDeadline` with a promise that never settles.

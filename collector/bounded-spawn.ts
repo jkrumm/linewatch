@@ -14,6 +14,7 @@
  * Dependency-free like the rest of collector/.
  */
 export interface BoundedResult {
+  /** On timeout, what the child printed before the kill: partial, so a caller that reads it must say so. */
   stdout: string
   timedOut: boolean
   /** Settles when the child has exited. After a timeout it can stay pending: a child stuck in the kernel is never reaped. */
@@ -24,18 +25,22 @@ export async function spawnBounded(args: string[], timeoutMs: number): Promise<B
   // `stderr: 'ignore'` rather than 'pipe': an unread pipe can wedge a chatty
   // child, and nothing here reads it.
   const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
+  // Read as it arrives, so the deadline can return what the child had printed.
+  const output = { text: '' }
+  const collected = collect(proc.stdout, output)
   // Past the deadline the output is abandoned, not awaited: a grandchild that
   // inherited stdout keeps the pipe open after the kill, and a child stuck in
   // the kernel never exits, so neither the pipe nor exited may be waited on.
-  const finished: Promise<BoundedResult> = Promise.all([
-    new Response(proc.stdout).text(),
-    proc.exited,
-  ]).then(([stdout]) => ({ stdout, timedOut: false, reaped: proc.exited }))
+  const finished: Promise<BoundedResult> = Promise.all([collected, proc.exited]).then(() => ({
+    stdout: output.text,
+    timedOut: false,
+    reaped: proc.exited,
+  }))
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<BoundedResult>((resolve) => {
     timer = setTimeout(() => {
       proc.kill('SIGKILL')
-      resolve({ stdout: '', timedOut: true, reaped: proc.exited })
+      resolve({ stdout: output.text, timedOut: true, reaped: proc.exited })
     }, timeoutMs)
   })
   try {
@@ -43,4 +48,18 @@ export async function spawnBounded(args: string[], timeoutMs: number): Promise<B
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function collect(
+  stream: ReadableStream<Uint8Array>,
+  output: { text: string },
+): Promise<void> {
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    output.text += decoder.decode(value, { stream: true })
+  }
+  output.text += decoder.decode()
 }

@@ -27,4 +27,11 @@ describe('spawnBounded', () => {
     expect(result).toMatchObject({ stdout: '', timedOut: true })
     expect(Date.now() - started).toBeLessThan(5_000)
   })
+
+  test('returns what a child printed before the deadline killed it', async () => {
+    // exec replaces the shell, so the kill reaches the sleep itself and nothing is left holding the pipe.
+    const result = await spawnBounded(['sh', '-c', 'echo partial-line; exec sleep 30'], 1_000)
+    expect(result.timedOut).toBe(true)
+    expect(result.stdout).toContain('partial-line')
+  })
 })

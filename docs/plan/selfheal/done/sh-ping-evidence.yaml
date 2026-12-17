@@ -1,6 +1,7 @@
 title: "Collector and watchdog: ping never resolves names, and a ping killed at its deadline leaves its output in the log"
 kind: bug
-after: [sh-anchor-fresh]
+issue: 7951
+outcome: done
 paths:
   - collector/probe.ts
   - collector/watchdog.ts

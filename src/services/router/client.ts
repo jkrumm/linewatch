@@ -63,7 +63,7 @@ export type RouterOperation = 'go' | 'gl' | 'gs'
  * So the OID never crosses a module boundary. `sendAction` takes one of these
  * four literals, the map below is module-private and frozen, and there is no
  * overload anywhere that accepts an OID as a string. The natural shape —
- * `act(oid: string)` — would put all eight existing `read(oid, …)` call sites
+ * `act(oid: string)` — would put all nine existing `read(oid, …)` call sites
  * one argument away from an action, with the destructive constants as lexical
  * neighbours in the router's own JavaScript.
  */

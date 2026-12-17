@@ -280,7 +280,7 @@ describe('RouterPoller', () => {
 
   it('stops reading when the router goes away, and records nothing it did not read', async () => {
     // Read 1 fails, so nothing was ever read. The failure mode this still
-    // guards: eight reads each failing individually must not "succeed" as a
+    // guards: nine reads each failing individually must not "succeed" as a
     // poll that wrote nothing, which reads like a healthy router with nothing
     // to say. It stops after the first, and it says so.
     const client = new FakeRouter(defaultResponses(), {

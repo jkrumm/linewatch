@@ -175,7 +175,7 @@ same architecture as `outage`: written once on write, never recomputed on read.
 `null` on either side of the diff is *unknown*, not a value, so a collector
 gaining or losing the ability to report a field is silence rather than a
 fabricated link change. The router poller writes `link_change` rows too, from
-the carrier side.
+the carrier side, and a firmware version change from the device itself.
 
 That diff compares 30 s snapshots, so a flap that restores to the same media
 token is invisible to it by construction — macOS logged a continuous 14.3 s

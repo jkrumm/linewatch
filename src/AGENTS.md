@@ -37,7 +37,7 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
   sub-cycle transition the collector's 1 Hz link sampler reports
   (`detail.source: "link-sampler"`, de-duplicated by an explicit ts+kind check
   because `event.ts` must never gain a unique index), and by the router poller
-  from the carrier side. **1 Hz resolves transitions of ~2 s and longer: no
+  from the carrier side and its firmware version. **1 Hz resolves transitions of ~2 s and longer: no
   recorded transition means none was observed above that resolution, never that
   the link was stable.** `intervention` is written by `POST /api/interventions`.
   All four `event` kinds are now written. `config_change` records app

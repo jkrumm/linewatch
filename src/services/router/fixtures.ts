@@ -250,3 +250,16 @@ export const WIFI_ASSOC_ROWS: Array<Record<string, string>> = [
     stack: '1,1,1,2,0,0',
   },
 ]
+
+/**
+ * `DEV2_DEV_INFO`: the device's own firmware version and uptime, one instance.
+ * Identity fields are placeholders; the poller reads only `softwareVersion` and `upTime`.
+ */
+export const DEV_INFO_ROW: Record<string, string> = {
+  modelName: 'VX800v',
+  hardwareVersion: 'VX800v',
+  softwareVersion: '800.0.22',
+  upTime: '49990',
+  serialNumber: 'PLACEHOLDER-SERIAL',
+  stack: '0,0,0,0,0,0',
+}

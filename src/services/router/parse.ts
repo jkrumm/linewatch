@@ -384,3 +384,19 @@ export function hostLink(host: HostEntry | undefined): EthPort | null {
     stack: null,
   }
 }
+
+export interface DeviceInfo {
+  softwareVersion: string
+  upTimeS: number | null
+}
+
+/**
+ * `DEV2_DEV_INFO`: the firmware version and uptime. Null when the read carried no
+ * version, so an empty or refused read stores nothing.
+ */
+export function parseDeviceInfo(rows: readonly RouterRow[]): DeviceInfo | null {
+  const row = rows[0]
+  const softwareVersion = str(row, 'softwareVersion')
+  if (softwareVersion === null) return null
+  return { softwareVersion, upTimeS: int(row, 'upTime') }
+}

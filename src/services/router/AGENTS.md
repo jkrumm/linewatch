@@ -23,7 +23,7 @@ Read this before changing anything under `src/services/router/`. The bearer rule
   module boundary: `sendAction` takes one of four *intents*, the intent→operation
   map is module-private and frozen, membership is asserted at runtime at the
   single send site, and a test greps the module for destructive operation names.
-  Do not add `act(oid: string)`; it would put all eight read call sites one
+  Do not add `act(oid: string)`; it would put all nine read call sites one
   argument from an action, and the factory-reset constants are declared five
   lines from the PPP ones in the router's own JavaScript.
 - **`reconnect` takes its stack from the live row.** With no connected instance it falls back to the one

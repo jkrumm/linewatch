@@ -1,4 +1,4 @@
-import { desc, eq, gte } from 'drizzle-orm'
+import { and, desc, eq, gte, like } from 'drizzle-orm'
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import type * as schema from '../../db/schema.js'
 import {
@@ -21,6 +21,7 @@ import {
   type RouterVantage,
 } from './derive.js'
 import {
+  parseDeviceInfo,
   parseEthPorts,
   parseHosts,
   parseIntfSamples,
@@ -32,7 +33,7 @@ import {
 import type { RouterRow } from './redact.js'
 
 /**
- * One poll of the router: one login, eight reads over that session, then one
+ * One poll of the router: one login, nine reads over that session, then one
  * atomic write.
  *
  * **A poll that dies partway through still stores what it already read.** It
@@ -73,8 +74,9 @@ interface ReadPlan {
 }
 
 /**
- * `gl` everywhere except the two genuine singletons. Getting this wrong is not
- * loud: `go` on a list silently returns only the first instance.
+ * `gl` for lists. `DEV2_DEV_INFO` is a singleton that answers 9003 to `gl` (measured
+ * 2026-12-17), so it is read with `go`. Getting this wrong is not loud: `go` on a list
+ * silently returns only the first instance.
  */
 const READS = {
   fastLine: { oid: 'DEV2_FAST_LINE', operation: 'gl' },
@@ -85,6 +87,7 @@ const READS = {
   ethIntf: { oid: 'DEV2_ETH_INTF', operation: 'gl' },
   wiredClients: { oid: 'DEV2_WIFI_APDEV_ETHASSOCDEV', operation: 'gl' },
   wifiClients: { oid: 'DEV2_WIFI_APDEV_ASSOCDEV', operation: 'gl' },
+  deviceInfo: { oid: 'DEV2_DEV_INFO', operation: 'go' },
 } as const satisfies Record<string, ReadPlan>
 
 export interface RouterReader {
@@ -130,7 +133,7 @@ export interface RouterPollSummary {
   /** Which stacks of the WAN connection were re-established since the previous poll. */
   sessionRestarts: Array<'v4' | 'v6'>
   /**
-   * `complete` = all eight reads answered. `partial` = at least one did not,
+   * `complete` = all nine reads answered. `partial` = at least one did not,
    * either refused individually or because the poll was abandoned partway.
    * Never a synonym for "stored nothing": a partial poll usually stores most of
    * a complete one.
@@ -141,7 +144,7 @@ export interface RouterPollSummary {
   readsOk: number
   /**
    * Whether this poll wrote a `router_line_sample` row — the figure the arming
-   * coverage is counted in. A poll can read seven of eight OIDs and still store
+   * coverage is counted in. A poll can read eight of nine OIDs and still store
    * nothing for the line, or lose the later reads and still store the line.
    */
   lineStored: boolean
@@ -195,6 +198,7 @@ export class RouterPoller {
       ethIntf: [] as RouterRow[],
       wiredClients: [] as RouterRow[],
       wifiClients: [] as RouterRow[],
+      deviceInfo: [] as RouterRow[],
     }
 
     /** Which reads actually answered. Distinct from "returned rows": an OID that
@@ -246,6 +250,16 @@ export class RouterPoller {
     })
     const ports = parseEthPorts(rows.ethIntf)
     const hosts = parseHosts({ wired: rows.wiredClients, wifi: rows.wifiClients })
+
+    // Firmware is an event, not a column: a version changes a few times a year and
+    // the watchdog never reads it. Compared with the newest firmware_change event's
+    // `to`, so a version seen again writes nothing. No reading, no comparison.
+    const deviceInfo = parseDeviceInfo(rows.deviceInfo)
+    const lastFirmware = deviceInfo === null ? null : this.latestFirmwareVersion()
+    const firmwareEvent =
+      deviceInfo !== null && deviceInfo.softwareVersion !== lastFirmware
+        ? { from: lastFirmware, to: deviceInfo.softwareVersion, upTimeS: deviceInfo.upTimeS }
+        : null
 
     // Only the live WAN and the LAN bridge are persisted. The other five
     // interfaces are configured-but-idle WAN profiles (USB 3G/4G, SFP, the two
@@ -443,6 +457,22 @@ export class RouterPoller {
           .run()
       }
 
+      if (firmwareEvent !== null) {
+        tx.insert(event)
+          .values({
+            ts,
+            kind: 'link_change',
+            detail: JSON.stringify({
+              source: 'router-poller',
+              reason: 'firmware_change',
+              from: firmwareEvent.from,
+              to: firmwareEvent.to,
+              upTimeS: firmwareEvent.upTimeS,
+            }),
+          })
+          .run()
+      }
+
       // Poll telemetry into the record, because stdout does not survive a
       // deploy: `make up` runs --force-recreate, which destroys the previous
       // container's json-file log, so every failure-reason tally in this repo
@@ -536,6 +566,20 @@ export class RouterPoller {
       resync,
       warnings,
     }
+  }
+
+  /** The `to` of the newest firmware_change event, or null when none has been written. */
+  private latestFirmwareVersion(): string | null {
+    const row = this.db
+      .select({ detail: event.detail })
+      .from(event)
+      .where(and(eq(event.kind, 'link_change'), like(event.detail, '%"reason":"firmware_change"%')))
+      .orderBy(desc(event.ts))
+      .limit(1)
+      .all()[0]
+    if (row === undefined) return null
+    const { to } = JSON.parse(row.detail) as { to?: unknown }
+    return typeof to === 'string' ? to : null
   }
 
   /** The collector's most recent vantage row, or null when it is too old to compare against. */

@@ -18,6 +18,7 @@ import {
 } from './client.js'
 import {
   ADT_WAN_ROWS,
+  DEV_INFO_ROW,
   DSL_LINE_STATS_ROW,
   ETH_INTF_ROWS,
   FAST_LINE_ROW,
@@ -133,6 +134,16 @@ function makePoller(client: RouterReader, now: () => number) {
     sleep: () => Promise.resolve(),
   })
   return { db, poller }
+}
+
+/** The firmware_change events in the record, decoded. */
+function firmwareEvents(db: ReturnType<typeof createTestDb>): Array<Record<string, unknown>> {
+  return db
+    .select()
+    .from(event)
+    .all()
+    .map((row) => JSON.parse(row.detail) as Record<string, unknown>)
+    .filter((detail) => detail['reason'] === 'firmware_change')
 }
 
 /** The host-side vantage the collector would have written for this cycle. */
@@ -335,7 +346,7 @@ describe('RouterPoller', () => {
       source: 'router-poller',
       reason: 'poll_partial',
       readsOk: 2,
-      readsPlanned: 8,
+      readsPlanned: 9,
       abandonedAt: { oid: 'DEV2_ADT_WAN' },
       stored: { line: true, wan: false, interfaces: 0 },
     })
@@ -375,6 +386,65 @@ describe('RouterPoller', () => {
       .all()
       .filter((row) => row.kind === 'link_change')
     expect(linkChanges).toHaveLength(0)
+  })
+
+  it('writes a firmware_change event when the router reports a new software version', async () => {
+    // The first reading ever has no prior version, so it records `from: null`.
+    // The change then records the version it moved from.
+    const client = new FakeRouter({ ...defaultResponses(), DEV2_DEV_INFO: [DEV_INFO_ROW] })
+    let now = 1_000
+    const { db, poller } = makePoller(client, () => now)
+
+    await poller.poll()
+    now = 601_000
+    client.replace('DEV2_DEV_INFO', [
+      { ...DEV_INFO_ROW, softwareVersion: '800.0.23', upTime: '120' },
+    ])
+    await poller.poll()
+
+    expect(firmwareEvents(db)).toEqual([
+      {
+        source: 'router-poller',
+        reason: 'firmware_change',
+        from: null,
+        to: '800.0.22',
+        upTimeS: 49990,
+      },
+      {
+        source: 'router-poller',
+        reason: 'firmware_change',
+        from: '800.0.22',
+        to: '800.0.23',
+        upTimeS: 120,
+      },
+    ])
+  })
+
+  it('writes no firmware event while the version is unchanged', async () => {
+    const client = new FakeRouter({ ...defaultResponses(), DEV2_DEV_INFO: [DEV_INFO_ROW] })
+    let now = 1_000
+    const { db, poller } = makePoller(client, () => now)
+
+    await poller.poll()
+    now = 601_000
+    await poller.poll()
+
+    expect(firmwareEvents(db)).toHaveLength(1)
+  })
+
+  it('writes no firmware event when the device-info read is empty or refused', async () => {
+    const empty = new FakeRouter({ ...defaultResponses(), DEV2_DEV_INFO: [] })
+    const emptyPoll = makePoller(empty, () => 1_000)
+    await emptyPoll.poller.poll()
+    expect(firmwareEvents(emptyPoll.db)).toHaveLength(0)
+
+    const refused = new FakeRouter(defaultResponses(), {
+      DEV2_DEV_INFO: new RouterOidError('DEV2_DEV_INFO', '1'),
+    })
+    const refusedPoll = makePoller(refused, () => 1_000)
+    const summary = await refusedPoll.poller.poll()
+    expect(summary.warnings[0]).toContain('DEV2_DEV_INFO')
+    expect(firmwareEvents(refusedPoll.db)).toHaveLength(0)
   })
 
   it('records a resync when showtime seconds go backwards between polls', async () => {

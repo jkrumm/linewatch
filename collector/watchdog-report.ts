@@ -133,6 +133,8 @@ export interface NotificationSubject {
   consecutiveActions: number
   /** A rung that was refused or failed in the open ladder. */
   fault?: ActionFault | null
+  /** The probe and the fresh record contradicted each other for `observeS` and still do. */
+  sourcesDisagree?: boolean
 }
 
 /**
@@ -142,22 +144,24 @@ export interface NotificationSubject {
  * is bad — the line has its own monitor, and that one is silence-means-down.
  * Only four things qualify: it has latched itself out of service, its ledger is
  * unreadable (so it has stood itself down), it has run out of ladder and is
- * asking for a human, or a rung it tried was refused or failed — during a real
+ * asking for a human, a rung it tried was refused or failed — during a real
  * outage that is a defect in the path this exists to use, and waiting for the
  * 900 s escalation to say so is how the 2026-11-22 refusal went unreported for
- * half an hour. A blocked rung is normal operation
+ * half an hour — or its own probe and the record have contradicted each other for
+ * `observeS` (it refuses to act on that, so it has to say so). A blocked rung is normal operation
  * and stays up; so does every shadow-mode evaluation, or two weeks of shadow
  * running would page continuously.
  */
 export function notificationStatus(
-  subject: Pick<NotificationSubject, 'state' | 'action'> & {
+  subject: Pick<NotificationSubject, 'state' | 'action' | 'sourcesDisagree'> & {
     fault?: ActionFault | null
   },
 ): 'up' | 'down' {
   return subject.state === 'latched' ||
     subject.state === 'untrusted' ||
     subject.action === 'escalate' ||
-    (subject.fault ?? null) !== null
+    (subject.fault ?? null) !== null ||
+    subject.sourcesDisagree === true
     ? 'down'
     : 'up'
 }
@@ -169,7 +173,8 @@ export function notificationMessage(subject: NotificationSubject): string {
   const fault = subject.fault
     ? `${subject.fault.kind} ${subject.fault.outcome}${subject.fault.detail === null ? '' : `: ${subject.fault.detail}`} · `
     : ''
-  return `${fault}${subject.state} · ${subject.outageClass} · ${subject.armed ? 'armed' : 'shadow'}${uncleared} · ${subject.note}`.slice(
+  const disagree = subject.sourcesDisagree === true ? 'own probe all-down, record up · ' : ''
+  return `${fault}${disagree}${subject.state} · ${subject.outageClass} · ${subject.armed ? 'armed' : 'shadow'}${uncleared} · ${subject.note}`.slice(
     0,
     240,
   )

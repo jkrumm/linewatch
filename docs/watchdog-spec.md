@@ -437,6 +437,23 @@ anchors 300 s old, against a probe with the gateway up and every WAN anchor at z
 `wan_down_v6_unknown` and authorises the reconnect at `observeS`; the same WAN anchors 10 s
 old still read `partial`.
 
+### The probe and the record disagreeing is said out loud, 2026-12-17
+
+After the stale-sample rule one silent state is left: the watchdog's own measured probe reads every
+WAN anchor at 0 while a fresh record has WAN anchors and none at 0. `classify` returns `partial`, which
+is healthy, and the tick note read "healthy" for as long as it lasted. Refusing to act there stays: two-source
+agreement is what keeps one flaky observer from rebooting the router, and an alternative where the probe
+alone wins after N ticks was rejected for that reason.
+
+`decide()` tracks it in the ledger (`sourcesDisagree: { since, noted }`, optional so an older ledger still
+loads). When it has held `observeS` (180 s) the outcome carries `disagreement.event = 'opened'` and the runner
+writes one `watchdog_sources_disagree` note with both readings; while it stands the watchdog's own monitor is
+pushed `down` on every notification, with `own probe all-down, record up` leading the message. The first tick on which it
+no longer holds (either source changed, the record went stale, the gateway stopped answering) writes one
+`watchdog_sources_agree` note and the monitor reads up again. A disagreement that ends before `observeS`
+writes nothing. No rung is authorised by this state, no T0 is set, and the reboot budget and the latch are
+untouched. Tested in `collector/watchdog-ladder.test.ts`: 13 ticks of 15 s with the probe all-down and a fresh record all-up.
+
 ### Conditions for arming, as measured
 
 - **Poll coverage ≥80% of due polls over 48 h, p90 spacing ≤20 min.** Read on

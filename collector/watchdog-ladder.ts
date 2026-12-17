@@ -332,6 +332,17 @@ export interface OutageSummary {
   externalAt: number | null
 }
 
+/**
+ * Since when the watchdog's own measured probe has read every WAN anchor at 0 while
+ * a fresh record read none at 0 (`sourcesDisagree`). `noted` is set on the tick the
+ * disagreement had held `observeS` and the note was written, so the opening note is
+ * written once and the closing note only when there was an opening one.
+ */
+export interface SourcesDisagreeState {
+  since: number
+  noted: boolean
+}
+
 export interface Ledger {
   version: 1
   ladder: {
@@ -371,6 +382,11 @@ export interface Ledger {
   consecutiveActions: number
   /** When the line last became continuously healthy — the latch counter's clock. */
   healthySince: number | null
+  /**
+   * Optional so a ledger written before it existed still loads. Never read by a rung,
+   * a blocker or a budget: this state only decides what is reported.
+   */
+  sourcesDisagree?: SourcesDisagreeState | null
 }
 
 export interface LadderInput {
@@ -422,6 +438,24 @@ export interface LadderOutcome extends LadderDecision {
   persist: boolean
   /** Set on exactly the tick that tears the ladder down: the one-row account of the outage. */
   closed: OutageSummary | null
+  /** The two WAN sources contradicting each other for long enough to say so. Report only. */
+  disagreement: DisagreementReport
+}
+
+/**
+ * What the runner reports about the two WAN sources. **It authorises nothing**: no rung, no
+ * T0, no reboot budget or latch change hangs on it. `partial` stays healthy because two-source
+ * agreement is what keeps one flaky observer from rebooting the router; this makes the
+ * stalemate loud instead.
+ */
+export interface DisagreementReport {
+  /** The monitor reads down while this is true: from the tick the note is written until the sources agree. */
+  active: boolean
+  /** `opened` on the tick the disagreement reaches `observeS`, `closed` on the first tick after it that it does not hold. */
+  event: 'opened' | 'closed' | null
+  since: number | null
+  /** The readings behind the event: the probe's own and the fresh record's, null where it had none. */
+  readings: { self: AnchorState[] | null; record: AnchorState[] | null }
 }
 
 export interface LadderDecision {
@@ -584,6 +618,78 @@ export function classify(input: LadderInput): OutageClass {
   if (anyDown) return 'partial'
 
   return 'healthy'
+}
+
+/**
+ * The watchdog's own probe has every WAN anchor at 0 while a fresh record has WAN anchors and
+ * none at 0, and nothing outranks that stalemate: `classify` reads it as `partial`, which is
+ * healthy. Acting on it is deliberately refused (one flaky observer must not reboot the
+ * router); this is what lets `decide` say so.
+ */
+export function sourcesDisagree(input: LadderInput): boolean {
+  const self = measuredSelf(input.self)
+  const usableRecord = freshRecord(input)
+  if (self === null || usableRecord === null) return false
+  if (classify(input) !== 'partial') return false
+  return (
+    anchorsAllDown(self.wanAnchors) &&
+    usableRecord.wanAnchors.length > 0 &&
+    !anchorsAnyDown(usableRecord.wanAnchors)
+  )
+}
+
+const NO_DISAGREEMENT: DisagreementReport = {
+  active: false,
+  event: null,
+  since: null,
+  readings: { self: null, record: null },
+}
+
+/**
+ * The disagreement's own clock, in the ledger so a restart does not reset it. Runs after
+ * `advance` and touches only `sourcesDisagree`.
+ */
+function trackDisagreement(
+  input: LadderInput,
+  ledger: Ledger,
+): { ledger: Ledger; report: DisagreementReport } {
+  const { now, policy } = input
+  const previous = ledger.sourcesDisagree ?? null
+  const holds = sourcesDisagree(input)
+
+  if (!holds) {
+    if (previous === null) return { ledger, report: NO_DISAGREEMENT }
+    const report: DisagreementReport = previous.noted
+      ? {
+          active: false,
+          event: 'closed',
+          since: previous.since,
+          readings: {
+            self: measuredSelf(input.self)?.wanAnchors ?? null,
+            record: freshRecord(input)?.wanAnchors ?? null,
+          },
+        }
+      : NO_DISAGREEMENT
+    return { ledger: { ...ledger, sourcesDisagree: null }, report }
+  }
+
+  const since = previous?.since ?? now
+  const opens = !(previous?.noted ?? false) && now - since >= policy.observeS * 1000
+  const noted = (previous?.noted ?? false) || opens
+  const next = previous !== null && previous.since === since && previous.noted === noted
+  const tracked = next ? ledger : { ...ledger, sourcesDisagree: { since, noted } }
+  return {
+    ledger: tracked,
+    report: {
+      active: noted,
+      event: opens ? 'opened' : null,
+      since,
+      readings: {
+        self: measuredSelf(input.self)?.wanAnchors ?? null,
+        record: freshRecord(input)?.wanAnchors ?? null,
+      },
+    },
+  }
 }
 
 /**
@@ -1423,11 +1529,13 @@ export function decide(rawInput: LadderInput): LadderOutcome {
     decision.state === 'recovered' && input.ledger.pending === null
       ? summarize(input.ledger, input.now)
       : null
+  const tracked = trackDisagreement(input, advance(input, decision))
   return {
     ...decision,
-    ledger: advance(input, decision),
+    ledger: tracked.ledger,
     persist: true,
     closed,
+    disagreement: tracked.report,
   }
 }
 
@@ -1452,6 +1560,7 @@ function untrustedOutcome(input: LadderInput): LadderOutcome {
     ledger: input.ledger,
     persist: false,
     closed: null,
+    disagreement: NO_DISAGREEMENT,
   }
 }
 

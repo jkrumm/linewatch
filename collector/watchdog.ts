@@ -628,6 +628,7 @@ async function notify(
       state: outcome.state,
       action: outcome.action,
       fault,
+      sourcesDisagree: outcome.disagreement.active,
     }),
     msg: notificationMessage({
       state: outcome.state,
@@ -637,6 +638,7 @@ async function notify(
       armed: policy.armed,
       consecutiveActions: ledger.consecutiveActions,
       fault,
+      sourcesDisagree: outcome.disagreement.active,
     }),
   }
 
@@ -789,6 +791,7 @@ async function tick(): Promise<void> {
     blockedBy: outcome.blockedBy,
     downForS: outcome.t0 === null ? null : Math.floor((now - outcome.t0) / 1000),
     note: outcome.note,
+    sourcesDisagree: outcome.disagreement.active,
   })
 
   if (config.once) {
@@ -805,6 +808,7 @@ async function tick(): Promise<void> {
   // After the ledger is durable: the ladder is already torn down, so this is the
   // only tick that can write the account of the outage.
   if (outcome.closed !== null) recordClosure(outcome.closed)
+  recordDisagreement(outcome.disagreement, now)
 
   if (outcome.action === 'reconnect' || outcome.action === 'reboot') {
     const answer = await perform(outcome.action)
@@ -846,7 +850,10 @@ async function tick(): Promise<void> {
     outcome,
     ledger,
     now,
-    outcome.action === 'escalate' || outcome.state === 'latched' || outcome.state === 'untrusted',
+    outcome.action === 'escalate' ||
+      outcome.state === 'latched' ||
+      outcome.state === 'untrusted' ||
+      outcome.disagreement.event !== null,
   )
   await drainEvents()
   await requestPollIfWaiting(outcome, now)
@@ -895,6 +902,31 @@ function recordClosure(summary: OutageSummary): void {
       outageKey: summary.outageKey,
       evidence:
         'gateway unreachable inside the ladder, then back with no action of ours reaching the line',
+    },
+  })
+}
+
+/**
+ * The note for the watchdog's own probe and a fresh record contradicting each other. Written
+ * on the tick `decide()` says so, never by the runner's own reading, and it is never an
+ * intervention: nothing touched the line.
+ */
+function recordDisagreement(disagreement: LadderOutcome['disagreement'], now: number): void {
+  if (disagreement.event === null || disagreement.since === null) return
+  const heldS = Math.floor((now - disagreement.since) / 1000)
+  const opened = disagreement.event === 'opened'
+  record({
+    ts: now,
+    action: opened ? 'watchdog_sources_disagree' : 'watchdog_sources_agree',
+    kind: 'note',
+    note: opened
+      ? `the watchdog's own probe reads every WAN anchor down while a fresh record reads them up, for ${heldS}s — no action taken, the monitor reads down until one changes`
+      : `the watchdog's probe and the record agree again after ${heldS}s of disagreement`,
+    detail: {
+      since: disagreement.since,
+      heldS,
+      self: disagreement.readings.self,
+      record: disagreement.readings.record,
     },
   })
 }

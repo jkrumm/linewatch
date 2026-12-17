@@ -2421,3 +2421,131 @@ describe('a record anchor older than the stale bound is no evidence', () => {
     expect(classify({ ...input, self: null })).toBe('no_evidence')
   })
 })
+
+describe('the probe and the record contradicting each other', () => {
+  const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true }
+
+  function tickInput(now: number, state: Ledger, over: Partial<LadderInput> = {}): LadderInput {
+    return {
+      ...armedInput({ now }),
+      policy,
+      record: record({ newestSampleTs: now - 5_000 }),
+      self: self({ probeTs: now, wanAnchors: ALL_WAN_DOWN }),
+      ledger: state,
+      heldTicks: 1,
+      processStartedAt: now - 3_600_000,
+      ...over,
+    }
+  }
+
+  function walk(
+    ticks: number,
+    over: (tick: number, now: number) => Partial<LadderInput> = () => ({}),
+  ) {
+    let state = ledger({ v6: { lastUpTs: T0, lastCheckedTs: T0 } })
+    const out: LadderOutcome[] = []
+    for (let tick = 0; tick < ticks; tick++) {
+      const now = T0 + tick * 15_000
+      const result = decide(tickInput(now, state, { heldTicks: tick + 1, ...over(tick, now) }))
+      out.push(result)
+      state = result.ledger
+    }
+    return out
+  }
+
+  test('13 ticks of 15 s: no action, the note once at 180 s, the monitor down from then on', () => {
+    const out = walk(13)
+    expect(out.every((o) => o.action === 'none' && o.outageClass === 'partial')).toBe(true)
+    expect(out.every((o) => o.t0 === null && o.rung === 'observe')).toBe(true)
+    expect(out.every((o) => o.ledger.pending === null && o.ledger.actions.length === 0)).toBe(true)
+    expect(out.every((o) => o.ledger.consecutiveActions === 0)).toBe(true)
+
+    expect(out.map((o) => o.disagreement.event)).toEqual([...Array(12).fill(null), 'opened'])
+    const opened = out[12]!.disagreement
+    expect(opened.since).toBe(T0)
+    expect(opened.readings.self).toEqual(ALL_WAN_DOWN)
+    expect(opened.readings.record?.every((anchor) => anchor.received === 20)).toBe(true)
+
+    const status = (o: LadderOutcome) =>
+      notificationStatus({
+        state: o.state,
+        action: o.action,
+        sourcesDisagree: o.disagreement.active,
+      })
+    expect(out.slice(0, 12).map(status)).toEqual(Array(12).fill('up'))
+    expect(status(out[12]!)).toBe('down')
+  })
+
+  test('down on every tick until a source changes, then one closing note and up', () => {
+    const agreeFrom = 16
+    const out = walk(19, (tick, now) => (tick >= agreeFrom ? { self: self({ probeTs: now }) } : {}))
+    const events = out.map((o) => o.disagreement.event)
+    expect(events.filter((event) => event === 'opened')).toHaveLength(1)
+    expect(events.filter((event) => event === 'closed')).toHaveLength(1)
+    expect(events[agreeFrom]).toBe('closed')
+    expect(out.slice(12, agreeFrom).every((o) => o.disagreement.active)).toBe(true)
+    expect(out.slice(agreeFrom).every((o) => !o.disagreement.active)).toBe(true)
+    expect(out[agreeFrom]!.disagreement.since).toBe(T0)
+    expect(out[agreeFrom]!.ledger.sourcesDisagree ?? null).toBeNull()
+    expect(out.every((o) => o.action === 'none')).toBe(true)
+  })
+
+  test('a disagreement that ends before observeS writes nothing, and its clock restarts', () => {
+    const out = walk(20, (tick, now) => (tick === 8 ? { self: self({ probeTs: now }) } : {}))
+    // Ticks 0-7 disagree, 8 agrees, 9-19 disagree again: 11 ticks = 150 s, under 180 s.
+    expect(out.every((o) => o.disagreement.event === null)).toBe(true)
+    expect(out.every((o) => !o.disagreement.active)).toBe(true)
+    expect(out[9]!.ledger.sourcesDisagree?.since).toBe(T0 + 9 * 15_000)
+  })
+
+  test('the clock survives a restart through the ledger', () => {
+    const first = walk(8)
+    const resumed = decide(tickInput(T0 + 12 * 15_000, first[7]!.ledger, { heldTicks: 1 }))
+    expect(resumed.disagreement.event).toBe('opened')
+    expect(resumed.disagreement.since).toBe(T0)
+  })
+
+  test('a stale record is no record, so there is nothing to disagree with', () => {
+    const out = walk(14, (_tick, now) => ({
+      record: record({
+        newestSampleTs: now - 5_000,
+        wanAnchors: [
+          { target: 'cloudflare', received: 20, ts: now - 300_000 },
+          { target: 'google', received: 20, ts: now - 300_000 },
+        ],
+      }),
+    }))
+    expect(out.every((o) => o.disagreement.event === null && !o.disagreement.active)).toBe(true)
+  })
+
+  test('an unreachable gateway outranks it: not partial, no disagreement', () => {
+    const out = walk(14, (_tick, now) => ({
+      self: self({
+        probeTs: now,
+        gateway: { target: 'gateway', received: 0 },
+        wanAnchors: ALL_WAN_DOWN,
+      }),
+    }))
+    expect(out.every((o) => o.outageClass === 'local_link_down')).toBe(true)
+    expect(out.every((o) => !o.disagreement.active)).toBe(true)
+  })
+
+  test('an untrusted ledger reports no disagreement and writes nothing', () => {
+    const out = decide(tickInput(T0, ledger(), { trusted: false }))
+    expect(out.persist).toBe(false)
+    expect(out.disagreement.active).toBe(false)
+  })
+
+  test('the message names the reason', () => {
+    const message = notificationMessage({
+      state: 'normal',
+      outageClass: 'partial',
+      action: 'none',
+      note: 'healthy',
+      armed: true,
+      consecutiveActions: 0,
+      sourcesDisagree: true,
+    })
+    expect(message).toContain('own probe all-down, record up')
+  })
+})

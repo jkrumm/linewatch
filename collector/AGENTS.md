@@ -41,6 +41,9 @@ month and the tests are the only thing that exercises this monthly code daily.
 (the switch is off) and turns the watchdog monitor `down` while it stands; a recovery is credited to an action only if one reached
 the line, else it is `external` (gateway lost ≥30 s, no action of ours) or `self`; every ladder closes with one
 `watchdog_outage_summary` note (`docs/watchdog-spec.md` §6). None of it touches rung timing or gates.
+The watchdog's own probe all-down against a fresh record all-up (`partial`, healthy by design) is tracked in the ledger by
+`decide()`: held `observeS`, it writes one `watchdog_sources_disagree` note and turns the watchdog monitor `down` until a source
+changes (§6), and never authorises a rung.
 
 **Both pushers are bounded; launchd never starts a second instance of a running
 job, so one hung call silences a monitor for good** (dotfiles hit a 28 h freeze,

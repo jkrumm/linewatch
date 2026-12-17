@@ -3,6 +3,8 @@ kind: bug
 paths:
   - collector/heartbeat-verdict.ts
   - collector/heartbeat-verdict.test.ts
+issue: 7938
+outcome: done
 facts:
   why: |-
     On 2026-12-16 the router dropped its WAN for 5.5 minutes (22:51:00 to 22:56:27 UTC, most likely a firmware update: 800.0.22 before, 800.0.23 after) while it kept answering the mini on the LAN at under 1 ms. The owner power-cycled it by hand. The armed watchdog never opened a ladder; reconnect was due at 180 s and reboot at 270 s.

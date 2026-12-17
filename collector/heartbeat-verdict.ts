@@ -87,6 +87,8 @@ export interface StatusSnapshot {
     uploadMbps: number | null
   } | null
   vantage: StatusVantage | null
+  /** The WAN-scoped target names the API samples. Optional: an older API omits it, and then no anchor is judged absent. */
+  wanTargets?: readonly string[]
 }
 
 export interface HeartbeatInput {
@@ -104,12 +106,6 @@ export interface HeartbeatInput {
   staleSampleMs: number
   /** Per-cycle loss share (0–100) at or above which a cycle is flagged in the message. */
   degradedLossPct: number
-  /**
-   * The WAN anchors the collector is configured to probe, by name. One with no
-   * sample on record is unmeasured, same as a stale one. Optional, so a caller
-   * with no anchor list keeps the checks it had.
-   */
-  wanTargets?: readonly string[]
 }
 
 function humanDuration(ms: number): string {
@@ -158,14 +154,18 @@ interface UnmeasuredWan {
  * its LAN answers keeps a fresh record and stale anchors; this is the check
  * that reads them.
  */
-function unmeasuredWan(input: HeartbeatInput, samples: readonly StatusSample[]): UnmeasuredWan[] {
+function unmeasuredWan(
+  input: HeartbeatInput,
+  samples: readonly StatusSample[],
+  wanTargets: readonly string[],
+): UnmeasuredWan[] {
   const unmeasured: UnmeasuredWan[] = []
   for (const sample of samples) {
     if (sample.scope !== 'wan') continue
     const ageMs = input.now - sample.ts
     if (ageMs > input.staleSampleMs) unmeasured.push({ target: sample.target, ageMs })
   }
-  for (const target of input.wanTargets ?? []) {
+  for (const target of wanTargets) {
     const measured = samples.some((sample) => sample.scope === 'wan' && sample.target === target)
     if (!measured) unmeasured.push({ target, ageMs: null })
   }
@@ -275,7 +275,7 @@ export function decideHeartbeat(input: HeartbeatInput): HeartbeatVerdict {
     }
   }
 
-  const unmeasured = unmeasuredWan(input, status.lastSamples)
+  const unmeasured = unmeasuredWan(input, status.lastSamples, status.wanTargets ?? [])
   if (unmeasured.length > 0) {
     return { status: 'down', reason: 'wan_unmeasured', msg: describeUnmeasured(unmeasured) }
   }

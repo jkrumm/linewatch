@@ -40,7 +40,7 @@ tag:mac` grant — so it cannot probe this line even in principle. The mini push
 to it every 60 s (`Home Line - Push`, 240 s to DOWN); a home-line outage severs
 the push and the alert leaves the homelab over a WAN the outage does not touch.
 Silence means the line or the mini is gone; an explicit `down` push means a
-dead collector, unreachable API, stale record or real outage. "Not measuring this
+dead collector, unreachable API, stale record, real outage, or a WAN anchor the collector is no longer measuring. "Not measuring this
 line" (Wi-Fi failover, unknown vantage) pushes nothing, so Kuma's window absorbs
 transients and only a sustained stretch alarms. **`GET /api/status`'s own `up`
 field cannot be used for this** — no ingest means no outage row can open, so a

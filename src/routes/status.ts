@@ -94,6 +94,11 @@ const StatusResponse = z.object({
     ),
   ongoingOutages: z.array(OngoingOutageSchema),
   lastSamples: z.array(LastSampleSchema),
+  wanTargets: z
+    .array(z.string())
+    .describe(
+      'Names of the WAN-scoped targets in config, sampled or not. One with no row in lastSamples is unmeasured.',
+    ),
   lastSpeedTest: LastSpeedTestSchema.nullable(),
   vantage: VantageSchema.nullable().describe(
     'The most recent cycle vantage, or null when no cycle ever reported one',
@@ -202,6 +207,9 @@ export const statusRoute = new Elysia().get(
       speedtestRunning: isSpeedtestRunning(),
       ongoingOutages,
       lastSamples,
+      wanTargets: config.targets
+        .filter((target) => target.scope === 'wan')
+        .map((target) => target.name),
       lastSpeedTest,
       vantage,
     }

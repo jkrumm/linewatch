@@ -245,8 +245,8 @@ describe('decideHeartbeat', () => {
           { ts: NOW - 300_000 },
           { ts: NOW - 300_000 },
         ]),
+        wanTargets: ['cloudflare', 'google', 'quad9'],
       }),
-      wanTargets: ['cloudflare', 'google', 'quad9'],
     })
     expect(verdict.status).toBe('down')
     expect(verdict.reason).toBe('wan_unmeasured')
@@ -255,14 +255,16 @@ describe('decideHeartbeat', () => {
   })
 
   test('a configured WAN anchor with no sample at all is down', () => {
-    const verdict = decide({ wanTargets: ['cloudflare', 'google', 'quad9', 'akamai'] })
+    const verdict = decide({
+      status: snapshot({ wanTargets: ['cloudflare', 'google', 'quad9', 'akamai'] }),
+    })
     expect(verdict.status).toBe('down')
     expect(verdict.reason).toBe('wan_unmeasured')
     expect(verdict.msg).toContain('akamai never sampled')
   })
 
   test('every configured WAN anchor measured fresh stays up', () => {
-    const verdict = decide({ wanTargets: ['cloudflare', 'google', 'quad9'] })
+    const verdict = decide({ status: snapshot({ wanTargets: ['cloudflare', 'google', 'quad9'] }) })
     expect(verdict.status).toBe('up')
   })
 

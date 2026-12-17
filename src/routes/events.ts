@@ -15,7 +15,7 @@ const EventSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "What produced the event, lifted out of `detail.source` so the timeline can tell very differently-precise observations apart without parsing `detail`: `link-sampler` is a 1 Hz observation of the physical link, `vantage-diff` a comparison of two 30 s snapshots, `router-poller` the carrier's side, and the device's own firmware version. Null means the writer recorded no source — every `link_change` written before `vantage-diff` was stamped carries none — and is never filled in with a plausible one.",
+      "What produced the event, lifted out of `detail.source` so the timeline can tell very differently-precise observations apart without parsing `detail`: `link-sampler` is a 1 Hz observation of the physical link, `vantage-diff` a comparison of two 30 s snapshots, `router-poller` the carrier's side and the device's firmware version, both written by the router poller. Null means the writer recorded no source — every `link_change` written before `vantage-diff` was stamped carries none — and is never filled in with a plausible one.",
     ),
   detail: z.unknown(),
 })
@@ -87,7 +87,7 @@ export const eventsRoutes = new Elysia().get(
       tags: ['Events'],
       summary: 'List timeline events',
       description:
-        'The dashboard timeline overlay (docs/DESIGN.md "event" — the extension point). Read-only: every kind is materialised on write elsewhere. `link_change` has three writers — `services/cycle-vantage.ts` when the 30 s vantage diff moves (`source: vantage-diff`), the router poller from the carrier side and its firmware version (`router-poller`), and the collector\'s 1 Hz link sampler for transitions shorter than a cycle (`link-sampler`) — and `source` is what tells them apart, because they observe the same kind of fact at 30 s, 5 min and 1 s precision respectively. `intervention` is written by `POST /api/interventions`; `config_change` is written at process start (`services/service-start.ts`); `note` by `POST /api/interventions` (a blocked or suppressed action) and the router scheduler (a non-clean poll) Newest first, capped at `limit` (default 10000, max 50000). Absence of a `link_change` in a range never means the link was stable there: it means no transition longer than the sampling resolution was observed, and `linkSamplingSince` is what says whether anything was watching at all.',
+        'The dashboard timeline overlay (docs/DESIGN.md "event" — the extension point). Read-only: every kind is materialised on write elsewhere. `link_change` has three writers — `services/cycle-vantage.ts` when the 30 s vantage diff moves (`source: vantage-diff`), the router poller from the carrier side and its firmware version (both `router-poller`), and the collector\'s 1 Hz link sampler for transitions shorter than a cycle (`link-sampler`) — and `source` is what tells them apart, because they observe the same kind of fact at 30 s, 5 min and 1 s precision respectively. `intervention` is written by `POST /api/interventions`; `config_change` is written at process start (`services/service-start.ts`); `note` by `POST /api/interventions` (a blocked or suppressed action) and the router scheduler (a non-clean poll) Newest first, capped at `limit` (default 10000, max 50000). Absence of a `link_change` in a range never means the link was stable there: it means no transition longer than the sampling resolution was observed, and `linkSamplingSince` is what says whether anything was watching at all.',
     },
   },
   ({ query, status }) => {

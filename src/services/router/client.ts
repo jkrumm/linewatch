@@ -32,7 +32,7 @@ import { redactRow, type RouterRow } from './redact.js'
  *
  *    A login still force-evicts whoever holds the slot, including a human in the
  *    router UI, so `read()` deliberately does *not* log in on its own: one poll
- *    must never turn into eight logins.
+ *    must never turn into nine logins.
  *
  * 2. **`go` on a LIST object silently returns only the first instance.** It does
  *    not reliably answer errorcode 9003. Measured: `DEV2_HOST_ENTRY` under `go`

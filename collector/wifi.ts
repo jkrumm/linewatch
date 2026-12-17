@@ -12,8 +12,8 @@
  *
  * **Cadence: every 10th probe cycle (5 min), never per cycle.** `system_profiler
  * SPAirPortDataType` costs 4.8 s median on this host (six runs:
- * 4.63/4.72/4.78/4.89/4.91/4.95), 2.4× the 2 s per-command budget vantage.ts
- * works to. `-detailLevel mini` saves nothing (measured 4.63–4.95 s) and drops
+ * 4.63/4.72/4.78/4.89/4.91/4.95), almost the whole 5 s per-command budget
+ * vantage.ts works to (VANTAGE_COMMAND_TIMEOUT_MS). `-detailLevel mini` saves nothing (measured 4.63–4.95 s) and drops
  * Signal/Noise, Transmit Rate, MCS Index and Channel entirely, so it is not an
  * option.
  *

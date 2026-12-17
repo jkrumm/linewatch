@@ -273,8 +273,8 @@ human with a plug.
 | `rtt_med_ms`, `loss_pct` | real, nullable | from a ping bound to `iface` |
 
 Five minutes rather than 30 seconds because `system_profiler SPAirPortDataType`
-costs 4.8 s median here (six runs, 4.63–4.95 s), 2.4× the vantage capture's
-per-command budget; `-detailLevel mini` saves nothing and drops Signal/Noise,
+costs 4.8 s median here (six runs, 4.63–4.95 s), almost the whole vantage capture's
+5 s per-command budget; `-detailLevel mini` saves nothing and drops Signal/Noise,
 Transmit Rate, MCS Index and Channel outright. 288 rows/day, ~105k/year.
 
 It exists so **an alternate radio path currently attached** is measured rather

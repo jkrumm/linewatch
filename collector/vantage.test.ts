@@ -11,6 +11,7 @@ import {
   parseServiceOrder,
   parseSupportedMedia,
   runCommand,
+  VANTAGE_COMMAND_TIMEOUT_MS,
   type Vantage,
 } from './vantage.js'
 
@@ -771,6 +772,12 @@ describe('captureVantage', () => {
     expect(vantage.pathIf).toBe('en0')
     expect(vantage.gatewayAddr).toBe('192.168.1.1')
     expect(vantage.pathClass).not.toBeNull()
+  })
+})
+
+describe('captureVantage defaults', () => {
+  test('a command gets 5 s, so a loaded host is not read as off the home line', () => {
+    expect(VANTAGE_COMMAND_TIMEOUT_MS).toBe(5000)
   })
 })
 

@@ -121,8 +121,8 @@ export const probeCycle = sqliteTable(
 /**
  * The state of the Wi-Fi radio, sampled every 10th probe cycle (5 min) rather
  * than every cycle: `system_profiler SPAirPortDataType` costs 4.8 s median on
- * this host (six runs, 4.63–4.95 s), which is 2.4× the vantage capture's 2 s
- * per-command budget.
+ * this host (six runs, 4.63–4.95 s), which is almost the vantage capture's 5 s
+ * per-command budget (VANTAGE_COMMAND_TIMEOUT_MS).
  *
  * It exists so **an alternate radio path currently attached** is measured
  * rather than inferred. Not "the standby path" and not "the failover path":

@@ -500,6 +500,17 @@ export function deriveOnHomeLine({
 // The impure caller
 // ---------------------------------------------------------------------------
 
+/**
+ * Per-command wall clock for the vantage's `route`, `ifconfig`, `netstat`,
+ * `networksetup` and `ipconfig`. Both callers (probe cycle, watchdog tick)
+ * run it beside their pings: a cycle is 30 s and a watchdog tick 15 s, and a
+ * vantage past this bound costs the whole route-then-bundle path at most twice
+ * this (10 s), inside both. At 2 s a host at load average 16–19 (2026-12-16)
+ * timed out its own netstat and networksetup, and the null vantage was read as
+ * off the home line.
+ */
+export const VANTAGE_COMMAND_TIMEOUT_MS = 5000
+
 export interface CaptureVantageOptions {
   /**
    * The address the home line's gateway is expected to answer on — the
@@ -507,7 +518,7 @@ export interface CaptureVantageOptions {
    * second hardcoded constant. `null` leaves on_home_line unknown.
    */
   expectedGateway: string | null
-  /** Per-command wall clock. Probe cycles are 30s; these commands take ms. */
+  /** Per-command wall clock. Defaults to VANTAGE_COMMAND_TIMEOUT_MS. */
   timeoutMs?: number
   /** Structured logging hook (probe.ts passes its own `log`). */
   report?: (event: string, fields?: Record<string, unknown>) => void
@@ -555,7 +566,7 @@ const NO_PATH: Vantage = {
  * let a read path filter away the very outage the collector exists to record.
  */
 export async function captureVantage(options: CaptureVantageOptions): Promise<Vantage> {
-  const timeoutMs = options.timeoutMs ?? 2000
+  const timeoutMs = options.timeoutMs ?? VANTAGE_COMMAND_TIMEOUT_MS
   const report = options.report ?? (() => {})
   const run =
     options.run ?? ((args: string[]): Promise<string> => runCommand(args, timeoutMs, report))

@@ -403,6 +403,40 @@ recorded on its own:
 
 None of this changes a rung's timing or a gate.
 
+### A record sample older than the stale bound is no evidence, 2026-12-17
+
+On 2026-12-16 the router dropped its WAN from 22:51:00 to 22:56:27 UTC (most likely a firmware
+update, 800.0.22 to 800.0.23) while it kept answering the mini on the LAN at under 1 ms. The
+armed watchdog never opened a ladder: reconnect was due at 180 s and reboot at 270 s. Every
+collector WAN ping was unmeasured in that window, so the collector stored gateway samples
+only. `GET /api/status` returns the newest sample of each target at any age, and the ladder
+tested freshness once, on `newestSampleTs` over all targets. The live gateway samples kept the
+record fresh, so WAN samples from 22:50:33 read as "WAN up" for 5.5 minutes. The watchdog's own
+probe saw the loss, the two sources disagreed, `classify` returned `partial`, and `partial`
+counts as healthy.
+
+The rule: each record anchor carries the `ts` of its sample (`RecordAnchor`), and an anchor
+older than `staleSampleS` (90 s) is removed before any decision reads it. The overall
+`newestSampleTs` test stays. Where it bites:
+
+- **A record with no fresh WAN anchor has no WAN reading.** For the WAN question `classify`
+  treats it as absent, as it does for a null record, and the watchdog's own probe decides alone.
+  With no measured probe either, the class is `no_evidence`, not `healthy`.
+- **A stale gateway anchor is no gateway reading.** It counts neither toward
+  `local_link_down`, nor toward `gatewayReading` (reachable or unreachable), nor toward the
+  `gateway_down_record` blocker.
+- Not changed, because they read no count: the outage dating (`recordedOutageStart`), the
+  home-line, link-coverage, speed-test and gateway-address vetoes, and the `no_evidence`
+  blocker, which keeps the overall freshness test.
+
+No rung timing, reboot budget or latch rule changed. One consequence stays: a tick that classifies
+`no_evidence` is not healthy, so it restarts the latch's clean-streak clock, exactly as a null record
+or an unmeasured probe already did. The incident is replayed in
+`collector/watchdog-ladder.test.ts`: the record 10 s old with a live gateway anchor and WAN
+anchors 300 s old, against a probe with the gateway up and every WAN anchor at zero, classifies
+`wan_down_v6_unknown` and authorises the reconnect at `observeS`; the same WAN anchors 10 s
+old still read `partial`.
+
 ### Conditions for arming, as measured
 
 - **Poll coverage ≥80% of due polls over 48 h, p90 spacing ≤20 min.** Read on

@@ -243,6 +243,7 @@ interface StatusPayload {
     target: string
     scope: 'gateway' | 'wan'
     received: number
+    ts: number
   }>
   vantage: {
     onHomeLine: boolean | null
@@ -273,10 +274,13 @@ async function fetchRecord(): Promise<RecordEvidence | null> {
     ongoingWanOutage:
       wanOutage === null ? null : { startedAt: wanOutage.startedAt, cycles: wanOutage.cycles },
     ongoingGatewayOutage: gatewayOutage === null ? null : { startedAt: gatewayOutage.startedAt },
-    gateway: gateway === null ? null : { target: gateway.target, received: gateway.received },
+    gateway:
+      gateway === null
+        ? null
+        : { target: gateway.target, received: gateway.received, ts: gateway.ts },
     wanAnchors: status.lastSamples
       .filter((sample) => sample.scope === 'wan')
-      .map((sample) => ({ target: sample.target, received: sample.received })),
+      .map((sample) => ({ target: sample.target, received: sample.received, ts: sample.ts })),
     onHomeLine: status.vantage?.onHomeLine ?? null,
     gatewayAddr: status.vantage?.gatewayAddr ?? null,
     linkWatchS: status.vantage?.linkWatchS ?? null,

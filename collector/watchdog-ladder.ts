@@ -225,6 +225,16 @@ export interface AnchorState {
 }
 
 /**
+ * A record sample: the replies it counted and when it was taken. The record's own
+ * `newestSampleTs` is the newest of *all* targets, so a live gateway sample keeps
+ * it fresh while every WAN sample behind it is minutes old — see `freshRecord`.
+ */
+export interface RecordAnchor extends AnchorState {
+  /** When this sample was taken (`probe_sample.ts`). */
+  ts: number
+}
+
+/**
  * What `GET /api/status` says. Null when it could not be read at all.
  *
  * **Every field here must be read by a decision.** Three were not: the WAN
@@ -245,8 +255,8 @@ export interface RecordEvidence {
   newestSampleTs: number
   ongoingWanOutage: { startedAt: number; cycles: number } | null
   ongoingGatewayOutage: { startedAt: number } | null
-  gateway: AnchorState | null
-  wanAnchors: AnchorState[]
+  gateway: RecordAnchor | null
+  wanAnchors: RecordAnchor[]
   /** Three-state, never coalesced: null means the collector did not report. */
   onHomeLine: boolean | null
   gatewayAddr: string | null
@@ -468,18 +478,39 @@ function v6Health(input: Pick<LadderInput, 'now' | 'policy' | 'self' | 'ledger'>
 }
 
 /**
- * The record, or null when it is too old to describe now. One definition for
- * `classify`, the gateway reading and the `no_evidence` blocker's freshness test.
+ * The record with every anchor older than `staleSampleS` removed. `/api/status`
+ * returns each target's newest sample at any age, so a sample is only a reading
+ * of now if its own `ts` says so: on 2026-12-16 a live gateway sample kept the
+ * whole record fresh for 5.5 minutes while the WAN samples in it were from
+ * before the line dropped, and they read as "WAN up".
+ */
+function withoutStaleAnchors(
+  record: RecordEvidence,
+  input: Pick<LadderInput, 'policy' | 'now'>,
+): RecordEvidence {
+  const fresh = (anchor: RecordAnchor): boolean =>
+    input.now - anchor.ts <= input.policy.staleSampleS * 1000
+  return {
+    ...record,
+    gateway: record.gateway !== null && fresh(record.gateway) ? record.gateway : null,
+    wanAnchors: record.wanAnchors.filter(fresh),
+  }
+}
+
+/**
+ * The record, or null when it is too old to describe now, with its stale anchors
+ * removed (`withoutStaleAnchors`). One definition for `classify`, the gateway
+ * reading and the `no_evidence` blocker's freshness test.
  * The other raw reads are deliberate: `recordedOutageStart` dates T0, which a
- * stale row still describes correctly, and the shared blockers only ever veto, so
- * a stale record that says something is wrong keeps standing a rung down rather
- * than being ignored.
+ * stale row still describes correctly, and the shared blockers' flags
+ * (home line, link coverage, speed test, address) only ever veto, so a stale
+ * record that says something is wrong keeps standing a rung down rather than
+ * being ignored. The counts are not among them: a stale count is no evidence.
  */
 function freshRecord(input: Pick<LadderInput, 'record' | 'policy' | 'now'>): RecordEvidence | null {
   const { record, policy, now } = input
-  return record !== null && now - record.newestSampleTs <= policy.staleSampleS * 1000
-    ? record
-    : null
+  if (record === null || now - record.newestSampleTs > policy.staleSampleS * 1000) return null
+  return withoutStaleAnchors(record, input)
 }
 
 /**
@@ -512,11 +543,17 @@ export function classify(input: LadderInput): OutageClass {
     return 'local_link_down'
   }
 
+  // A record with no fresh WAN anchor has no WAN reading: for this question it is
+  // absent, exactly as when it is null, and the watchdog's own probe decides alone.
+  const wanRecord =
+    usableRecord !== null && usableRecord.wanAnchors.length > 0 ? usableRecord : null
+  if (self === null && wanRecord === null) return 'no_evidence'
+
   const selfWanDown = self !== null && anchorsAllDown(self.wanAnchors)
-  const recordWanDown = usableRecord !== null && anchorsAllDown(usableRecord.wanAnchors)
+  const recordWanDown = wanRecord !== null && anchorsAllDown(wanRecord.wanAnchors)
   const anySourceSaysDown = selfWanDown || recordWanDown
   const bothSourcesAgree =
-    self === null || usableRecord === null ? anySourceSaysDown : selfWanDown && recordWanDown
+    self === null || wanRecord === null ? anySourceSaysDown : selfWanDown && recordWanDown
 
   if (anySourceSaysDown && bothSourcesAgree) {
     // A carrier reading may veto here, and only here. A router whose line is not
@@ -543,7 +580,7 @@ export function classify(input: LadderInput): OutageClass {
 
   const anyDown =
     (self !== null && anchorsAnyDown(self.wanAnchors)) ||
-    (usableRecord !== null && anchorsAnyDown(usableRecord.wanAnchors))
+    (wanRecord !== null && anchorsAnyDown(wanRecord.wanAnchors))
   if (anyDown) return 'partial'
 
   return 'healthy'
@@ -771,7 +808,7 @@ function sharedBlockers(input: LadderInput, outageClass: OutageClass): string[] 
   if (self === null || self.onHomeLine !== 1) blocked.push('off_home_line')
   if (record !== null && record.onHomeLine !== true) blocked.push('off_home_line_record')
   if (self !== null && self.gateway.received === 0) blocked.push('gateway_down')
-  if (record !== null && record.gateway !== null && record.gateway.received === 0)
+  if (record !== null && withoutStaleAnchors(record, input).gateway?.received === 0)
     blocked.push('gateway_down_record')
 
   // The failover case this exists for: a mini that fell back to a travel router

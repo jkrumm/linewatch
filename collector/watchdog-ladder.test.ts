@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import {
   attribute,
-  classify,
-  decide,
+  classify as classifyStrict,
+  decide as decideStrict,
   DEFAULT_POLICY,
   newestHumanIntervention,
   recordOutcome,
   type LadderOutcome,
+  type AnchorState,
   type CarrierEvidence,
-  type LadderInput,
+  type LadderInput as StrictInput,
   type Ledger,
-  type RecordEvidence,
+  type RecordEvidence as StrictRecord,
   type SelfEvidence,
   type WatchdogPolicy,
 } from './watchdog-ladder.js'
@@ -32,6 +33,36 @@ import {
  */
 
 const T0 = Date.UTC(2026, 7, 1, 10, 9, 4)
+
+/**
+ * A record anchor carries the time of its own sample, and the ladder drops one older
+ * than `staleSampleS`. Most tests are not about that: an anchor written without a `ts`
+ * is as old as the record's newest sample, and `classify` / `decide` below stamp it so
+ * before the real function sees it. A test about a stale anchor gives `ts` itself.
+ */
+type LooseAnchor = AnchorState & { ts?: number }
+type RecordEvidence = Omit<StrictRecord, 'gateway' | 'wanAnchors'> & {
+  gateway: LooseAnchor | null
+  wanAnchors: LooseAnchor[]
+}
+type LadderInput = Omit<StrictInput, 'record'> & { record: RecordEvidence | null }
+
+function stamped(input: LadderInput): StrictInput {
+  const { record } = input
+  if (record === null) return { ...input, record: null }
+  const stamp = (anchor: LooseAnchor) => ({ ...anchor, ts: anchor.ts ?? record.newestSampleTs })
+  return {
+    ...input,
+    record: {
+      ...record,
+      gateway: record.gateway === null ? null : stamp(record.gateway),
+      wanAnchors: record.wanAnchors.map(stamp),
+    },
+  }
+}
+
+const classify = (input: LadderInput) => classifyStrict(stamped(input))
+const decide = (input: LadderInput) => decideStrict(stamped(input))
 
 function ledger(over: Partial<Ledger> = {}): Ledger {
   return {
@@ -2297,5 +2328,96 @@ describe('replaying the 2026-11-27 outage', () => {
     )
     expect(out.state).toBe('exhausted')
     expect(out.action).toBe('escalate')
+  })
+})
+
+/**
+ * 2026-12-16 22:51–22:56 UTC: the router dropped its WAN for 5.5 minutes while it kept
+ * answering the mini on the LAN. Every collector WAN ping was unmeasured, so the record
+ * stored gateway samples only; `/api/status` still returned each WAN target's last sample,
+ * and the gateway samples kept `newestSampleTs` fresh. The ladder read WAN samples from
+ * before the drop as "WAN up", the watchdog's own probe disagreed, and `partial` counts
+ * as healthy: no ladder opened, reconnect due at 180 s never fired.
+ */
+describe('a record anchor older than the stale bound is no evidence', () => {
+  const STALE_WAN_AGE_MS = 300_000
+
+  function incident(wanAgeMs: number, now: number): LadderInput {
+    const input = armedInput({ now })
+    const wan = (target: string) => ({ target, received: 20, ts: now - wanAgeMs })
+    return {
+      ...input,
+      record: record({
+        newestSampleTs: now - 10_000,
+        gateway: { target: 'gateway', received: 20, ts: now - 10_000 },
+        wanAnchors: [wan('cloudflare'), wan('google'), wan('quad9')],
+      }),
+      self: self({
+        probeTs: now,
+        gateway: { target: 'gateway', received: 3 },
+        wanAnchors: ALL_WAN_DOWN,
+        v6: { target: 'cloudflare-v6', received: null },
+      }),
+      processStartedAt: now - 3_600_000,
+    }
+  }
+
+  test('the stale WAN samples are absent, so the probe alone classifies the outage', () => {
+    expect(classify(incident(STALE_WAN_AGE_MS, T0))).toBe('wan_down_v6_unknown')
+  })
+
+  test('the same samples 10 s old still disagree with the probe: partial', () => {
+    expect(classify(incident(10_000, T0))).toBe('partial')
+  })
+
+  test('walked tick by tick, the reconnect rung is authorised at observeS', () => {
+    const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true }
+    let state = ledger({ v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 } })
+    let t0: number | null = null
+    let firedAtS: number | null = null
+    for (let tick = 0; tick < 30 && firedAtS === null; tick++) {
+      const now = T0 + tick * 15_000
+      const out = decide({
+        ...incident(STALE_WAN_AGE_MS, now),
+        policy,
+        ledger: state,
+        heldTicks: tick + 1,
+      })
+      t0 ??= out.t0 ?? null
+      if (out.action === 'reconnect') firedAtS = t0 === null ? null : (now - t0) / 1000
+      state = out.ledger
+    }
+    expect(firedAtS).toBe(DEFAULT_POLICY.observeS)
+  })
+
+  test('a stale gateway sample is no gateway reading, in either direction', () => {
+    const now = T0 + 250_000
+    const input = incident(STALE_WAN_AGE_MS, now)
+    const staleZero = {
+      ...input,
+      record: record({
+        ...input.record!,
+        gateway: { target: 'gateway', received: 0, ts: now - STALE_WAN_AGE_MS },
+        ongoingWanOutage: { startedAt: T0, cycles: 8 },
+      }),
+    }
+    expect(classify(staleZero)).toBe('wan_down_v6_unknown')
+    expect(decide(staleZero).action).toBe('reconnect')
+    expect(decide(staleZero).blockedBy).not.toContain('gateway_down_record')
+    const freshZero = {
+      ...input,
+      record: record({
+        ...input.record!,
+        gateway: { target: 'gateway', received: 0, ts: now - 10_000 },
+        ongoingWanOutage: { startedAt: T0, cycles: 8 },
+      }),
+    }
+    expect(classify(freshZero)).toBe('local_link_down')
+    expect(decide(freshZero).blockedBy).toContain('gateway_down_record')
+  })
+
+  test('a record with no fresh WAN anchor and no measured probe has no evidence', () => {
+    const input = incident(STALE_WAN_AGE_MS, T0)
+    expect(classify({ ...input, self: null })).toBe('no_evidence')
   })
 })

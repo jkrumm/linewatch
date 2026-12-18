@@ -89,6 +89,55 @@ export function parsePingOutput(output: string): PingResult {
   }
 }
 
+/** Fewest sequence numbers a killed run must have printed to count as a measurement. */
+export const PARTIAL_MIN_SEQUENCES = 5
+
+const REPLY_LINE = /icmp_seq=(\d+)\b.*time=([\d.]+)\s*ms/
+const TIMEOUT_LINE = /^Request timeout for icmp_seq (\d+)/
+
+/**
+ * Measure a run that was killed before it printed its summary, from the lines it did print.
+ * Each reply line is a reply, each "Request timeout" line a loss, and `sent` is the number of
+ * distinct sequence numbers seen. Nothing is recorded that `ping` did not print: a sequence
+ * still in flight at the kill is not counted. Returns null below `minSequences` seen, which
+ * stays unmeasured.
+ */
+export function parsePartialPingOutput(
+  output: string,
+  minSequences: number = PARTIAL_MIN_SEQUENCES,
+): PingResult | null {
+  const seen = new Set<number>()
+  const replied = new Set<number>()
+  const rtts: number[] = []
+  let replyLines = 0
+
+  for (const line of output.split('\n')) {
+    const reply = REPLY_LINE.exec(line)
+    if (reply?.[1] !== undefined && reply[2] !== undefined) {
+      seen.add(Number(reply[1]))
+      replied.add(Number(reply[1]))
+      rtts.push(Number(reply[2]))
+      replyLines += 1
+      continue
+    }
+    const timeout = TIMEOUT_LINE.exec(line)
+    if (timeout?.[1] !== undefined) seen.add(Number(timeout[1]))
+  }
+
+  if (seen.size < minSequences) return null
+  const sent = seen.size
+  const received = replied.size
+  return {
+    sent,
+    received,
+    lossPct: lossFromCounts({ sent, received }),
+    rtts,
+    // A second reply to a sequence already answered; the summary counts these the same way.
+    duplicates: replyLines - replied.size,
+    outOfWaitTime: 0,
+  }
+}
+
 function matchedCount(summaryLine: string, clause: RegExp): number {
   const match = clause.exec(summaryLine)
   return match?.[1] === undefined ? 0 : Number(match[1])

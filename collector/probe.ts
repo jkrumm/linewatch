@@ -27,7 +27,7 @@ import { positiveNumberFromEnv } from './env.js'
 import { createLinkSampler, type LinkSampler, type LinkTransition } from './link-sampler.js'
 import { DEFAULT_LOG_MAX_BYTES, inspectRotation, rotateLogIfNeeded } from './log-rotate.js'
 import { spawnBounded } from './bounded-spawn.js'
-import { parsePingOutput, type PingResult } from './ping-parser.js'
+import { parsePartialPingOutput, parsePingOutput, type PingResult } from './ping-parser.js'
 import { pingDeadlineMs, withDeadline } from './probe-deadline.js'
 import { createSpool, SPOOL_MAX_LINES, type PostResult } from './spool.js'
 import { captureVantage, type Vantage } from './vantage.js'
@@ -301,18 +301,30 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
   ]
   const deadlineMs = pingDeadlineMs(config.pingCount, config.pingIntervalSeconds, PING_WAIT_MS)
   let stdout = ''
+  let parsed: PingResult | null = null
+  const startedAt = Date.now()
   try {
     const bounded = await spawnBounded(args, deadlineMs)
-    // Killed at the deadline: a wedged ping, not a slow one. Its partial output has no summary line.
+    const wallMs = Date.now() - startedAt
+    // A healthy run takes count × interval; past SLOW_PING_MS the ping process ran slow, whatever the line did.
+    if (wallMs > SLOW_PING_MS) {
+      log('ping.slow', { target: target.name, wallMs, timedOut: bounded.timedOut })
+    }
+    // Killed at the deadline: no summary line. What it printed is still observation:
+    // from PARTIAL_MIN_SEQUENCES sequence numbers up it is the measurement, below that unmeasured.
     if (bounded.timedOut) {
+      parsed = parsePartialPingOutput(bounded.stdout)
       log('ping.deadline', {
         target: target.name,
         deadlineMs,
-        partial: bounded.stdout.slice(0, 600),
+        seen: parsed?.sent ?? 0,
+        received: parsed?.received ?? 0,
+        partial: bounded.stdout.slice(-300),
       })
-      return null
+      if (parsed === null) return null
+    } else {
+      stdout = bounded.stdout
     }
-    stdout = bounded.stdout
   } catch (err) {
     log('ping.spawn_error', {
       target: target.name,
@@ -320,12 +332,13 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
     })
   }
 
-  let parsed: PingResult
-  try {
-    parsed = parsePingOutput(stdout)
-  } catch {
-    log('ping.unmeasured', { target: target.name })
-    return null
+  if (parsed === null) {
+    try {
+      parsed = parsePingOutput(stdout)
+    } catch {
+      log('ping.unmeasured', { target: target.name })
+      return null
+    }
   }
 
   const rtts = parsed.rtts
@@ -347,6 +360,9 @@ async function pingTarget(target: Target): Promise<TargetSample | null> {
     outOfWaitTime: parsed.outOfWaitTime,
   }
 }
+
+/** A ping that ran longer than this is logged `ping.slow`; a healthy run is count × interval (4 s). */
+const SLOW_PING_MS = 5_000
 
 /** `ping -W`: how long a reply may take after the last send. */
 const PING_WAIT_MS = 1000

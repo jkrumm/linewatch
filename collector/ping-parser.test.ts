@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parsePingOutput } from './ping-parser.js'
+import { parsePartialPingOutput, parsePingOutput } from './ping-parser.js'
 
 // Fixtures below are verbatim macOS `ping` output (macOS 26, 2026-07-30),
 // captured directly rather than hand-written to lock the parser to what the
@@ -91,6 +91,79 @@ const ERRORS = `PING 8.8.8.8 (8.8.8.8): 56 data bytes
 3 packets transmitted, 1 packets received, +2 errors, 66.7% packet loss
 round-trip min/avg/max/stddev = 11.402/11.402/11.402/0.000 ms
 `
+
+// A ping killed at its deadline prints no summary line; these are its partial outputs
+// (documentation-range addresses only).
+const KILLED_HEALTHY = `PING 192.0.2.1 (192.0.2.1): 56 data bytes
+64 bytes from 192.0.2.1: icmp_seq=0 ttl=64 time=1.000 ms
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=1.100 ms
+64 bytes from 192.0.2.1: icmp_seq=2 ttl=64 time=1.200 ms
+64 bytes from 192.0.2.1: icmp_seq=3 ttl=64 time=1.300 ms
+64 bytes from 192.0.2.1: icmp_seq=4 ttl=64 time=1.400 ms
+64 bytes from 192.0.2.1: icmp_seq=5 ttl=64 time=1.500 ms
+64 bytes from 192.0.2.1: icmp_seq=6 ttl=64 time=1.600 ms
+64 bytes from 192.0.2.1: icmp_seq=7 ttl=64 time=1.700 ms
+64 bytes from 192.0.2.1: icmp_seq=8 ttl=64 time=1.800 ms
+64 bytes from 192.0.2.1: icmp_seq=9 ttl=64 time=1.900 ms
+`
+
+const KILLED_BLACK_HOLE = `PING 198.51.100.1 (198.51.100.1): 56 data bytes
+Request timeout for icmp_seq 0
+Request timeout for icmp_seq 1
+Request timeout for icmp_seq 2
+Request timeout for icmp_seq 3
+Request timeout for icmp_seq 4
+Request timeout for icmp_seq 5
+`
+
+const KILLED_MIXED_LATE_REPLY = `PING 192.0.2.1 (192.0.2.1): 56 data bytes
+64 bytes from 192.0.2.1: icmp_seq=0 ttl=64 time=1.000 ms
+Request timeout for icmp_seq 1
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=1100.000 ms
+64 bytes from 192.0.2.1: icmp_seq=2 ttl=64 time=2.000 ms
+Request timeout for icmp_seq 3
+64 bytes from 192.0.2.1: icmp_seq=4 ttl=64 time=3.000 ms
+64 bytes from 192.0.2.1: icmp_seq=4 ttl=64 time=4.000 ms
+`
+
+const KILLED_EARLY = `PING 192.0.2.1 (192.0.2.1): 56 data bytes
+64 bytes from 192.0.2.1: icmp_seq=0 ttl=64 time=1.000 ms
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=1.200 ms
+Request timeout for icmp_seq 2
+`
+
+describe('parsePartialPingOutput', () => {
+  test('a killed healthy ping is a full-reply sample', () => {
+    const result = parsePartialPingOutput(KILLED_HEALTHY)
+    expect(result?.sent).toBe(10)
+    expect(result?.received).toBe(10)
+    expect(result?.lossPct).toBe(0)
+    expect(result?.rtts).toHaveLength(10)
+    expect(result?.duplicates).toBe(0)
+  })
+
+  test('a killed black-holed ping is 100% loss with no RTTs', () => {
+    const result = parsePartialPingOutput(KILLED_BLACK_HOLE)
+    expect(result?.sent).toBe(6)
+    expect(result?.received).toBe(0)
+    expect(result?.lossPct).toBe(100)
+    expect(result?.rtts).toEqual([])
+  })
+
+  test('counts a sequence once when it timed out and then answered, and a repeat as a duplicate', () => {
+    const result = parsePartialPingOutput(KILLED_MIXED_LATE_REPLY)
+    expect(result?.sent).toBe(5)
+    expect(result?.received).toBe(4)
+    expect(result?.lossPct).toBe(20)
+    expect(result?.duplicates).toBe(1)
+    expect(result?.rtts).toHaveLength(5)
+  })
+
+  test('fewer than 5 sequence numbers stays unmeasured', () => {
+    expect(parsePartialPingOutput(KILLED_EARLY)).toBeNull()
+    expect(parsePartialPingOutput('')).toBeNull()
+  })
+})
 
 describe('parsePingOutput', () => {
   test('parses a fully-successful run', () => {

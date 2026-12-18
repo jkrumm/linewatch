@@ -59,9 +59,11 @@ pushes `down` to its own monitor and exits for KeepAlive to restart. A new exter
 call in either pusher needs its own deadline.
 
 **The probe is bounded the same way.** Each `ping` runs under `spawnBounded` with
-`pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline`
-and the target goes unmeasured. The probe and watchdog pings run with `-n`, and a killed run's output
-is logged as `partial`, never parsed. Each cycle runs under `withDeadline` at one probe interval
+`pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline` (with `seen`, `received` and the last 300 characters
+of its output). The probe measures it from the lines it printed (`parsePartialPingOutput`: replies,
+`Request timeout` lines, `sent` = sequence numbers seen) when at least 5 were seen, else the target is
+unmeasured; a run over 5 s of wall time logs `ping.slow`. The watchdog's killed pings are still never parsed.
+The probe and watchdog pings run with `-n`. Each cycle runs under `withDeadline` at one probe interval
 (`collector/probe-deadline.ts`); a cycle past it is logged `cycle.deadline`, its signal is aborted, and
 it stands down before touching the link sampler, so the next interval runs. `spawnBounded` is tested with
 a real never-exiting `sleep`; `withDeadline` with a promise that never settles.

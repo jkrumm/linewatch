@@ -282,7 +282,9 @@ function log(event: string, fields: Record<string, unknown> = {}): void {
 
 /**
  * `null` = unmeasured: ping printed no summary line (spawn error, binary
- * missing, killed). That is not a 100 % loss — a genuine total loss still
+ * missing) or was killed before printing PARTIAL_MIN_SEQUENCES sequence
+ * numbers. A killed ping that printed that many is measured from its partial
+ * output (parsePartialPingOutput). Unmeasured is not a 100 % loss — a genuine total loss still
  * prints its packets summary — so the target is left out of the batch rather
  * than recorded as a value nobody observed.
  */

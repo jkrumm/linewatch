@@ -99,7 +99,9 @@ const TIMEOUT_LINE = /^Request timeout for icmp_seq (\d+)/
  * Measure a run that was killed before it printed its summary, from the lines it did print.
  * Each reply line is a reply, each "Request timeout" line a loss, and `sent` is the number of
  * distinct sequence numbers seen. Nothing is recorded that `ping` did not print: a sequence
- * still in flight at the kill is not counted. Returns null below `minSequences` seen, which
+ * still in flight at the kill is not counted, and neither is a per-sequence line that is neither
+ * a timed reply nor a `Request timeout` (none is known on macOS `ping`): it is not observed as
+ * a reply or a loss. Returns null below `minSequences` seen, which
  * stays unmeasured.
  */
 export function parsePartialPingOutput(

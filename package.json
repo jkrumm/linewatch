@@ -3,15 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "start": "LINEWATCH_DB=${LINEWATCH_DB:-./.dev-data/linewatch.db} bun run src/index.ts",
     "dev": "LINEWATCH_DB=${LINEWATCH_DB:-./.dev-data/linewatch.db} bun run --hot src/index.ts",
     "collector": "bun run collector/probe.ts",
-    "lint": "oxlint --type-aware --deny-warnings src collector scripts",
-    "format": "oxfmt --write",
-    "format:check": "oxfmt --check",
-    "typecheck": "tsc --noEmit",
+    "lint": "bun lint --no-script --type-aware --deny-warnings src collector scripts",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --no-script --check",
+    "typecheck": "bun check --no-script",
     "test": "bun test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
@@ -27,7 +27,7 @@
     "@opentelemetry/sdk-logs": "3.1.2",
     "@opentelemetry/sdk-metrics": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
-    "basalt-server": "3.4.1",
+    "basalt-server": "4.0.0",
     "croner": "11.0.1",
     "drizzle-orm": "0.45.4",
     "elysia": "2.0.0-rc.5",
@@ -37,12 +37,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "basalt-config": "1.1.2",
-    "bun-types": "1.4.5",
+    "basalt-config": "2.0.0",
+    "bun-types": "1.5.0",
     "drizzle-kit": "0.31.11",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
   "basaltServer": {

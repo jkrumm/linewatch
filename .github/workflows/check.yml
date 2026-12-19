@@ -1,5 +1,5 @@
 # One package: the API, collector and scripts at the repo root.
-#   - `oxfmt --check` (root `bun run format:check`) covers the API, collector and scripts;
+#   - `bun fmt --check` (root `bun run format:check`) covers the API, collector and scripts;
 #     `oxfmt.config.ts` ignores docs, JSON/YAML and generated files.
 
 name: check
@@ -24,8 +24,8 @@ jobs:
   # the first CI run, which is the point of having one.
   api:
     # basalt-server's reusable check: checkout, Bun from `packageManager`, frozen install, `make check`.
-    # The sha is a commit on basalt-server master (2026-12-01), never a branch or a pull request head.
-    uses: jkrumm/basalt-server/.github/workflows/check.yml@2b4967d2bc7930d065376ba8b0ec74fa48ddce83
+    # The sha is a commit on basalt-server master (2026-12-19), never a branch or a pull request head.
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@9fd672a91d8a88dca58f9d511e4a57d2d9ee67d5
     with:
       runs-on: '"macos-26"'
       timeout-minutes: 15

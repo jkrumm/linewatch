@@ -68,8 +68,8 @@ The API process runs on `basalt-server` (lifecycle, telemetry, doctor, lint pres
 
 ## Validate
 
-`make check` (tool pin compare, `basalt-server doctor`, format, lint, typecheck, `bun test` with the coverage floor in `bunfig.toml`). Format keys and the tsconfig extend `basalt-config`, and lint extends `basalt-server/oxlint.json` on top of its base (exact versions in `package.json`, with the four tool versions `basalt-config` pins; the lint step runs type-aware at zero warnings). Elysia is imported only in `src/app.ts` and `src/routes/` (the edge folder, by override). `.oxlintrc.json` names each rule this repo turns off and why; `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `bun install`
-at the root first, or `make check` dies on `tsc: command not found` (exit 127). The ping parser is tested against real
+`make check` (tool pin compare, `basalt-server doctor`, format, lint, typecheck, `bun test` with the coverage floor in `bunfig.toml`). Format keys and the tsconfig extend `basalt-config`, and lint extends `basalt-server/oxlint.json` on top of its base (exact versions in `package.json`). Format, lint and typecheck are Bun's own `bun fmt`, `bun lint --type-aware` (zero warnings) and `bun check`, behind the `format:check`, `lint` and `typecheck` scripts, each with `--no-script` so a script cannot call itself; `basalt-config`'s `toolPins` holds the Bun version. Elysia is imported only in `src/app.ts` and `src/routes/` (the edge folder, by override). `.oxlintrc.json` names each rule this repo turns off and why; `oxfmt.config.ts` spreads the base format keys. A fresh worktree has no `node_modules`: `make check`
+installs first, but a script run on its own needs `bun install` at the root, or `bun check` exits 1 with `is not installed`. The ping parser is tested against real
 macOS `ping` output fixtures — including the 100%-loss case, where `ping` **exits
 non-zero and prints no round-trip summary line**. That is a valid measurement,
 not an error; never gate on the exit code.

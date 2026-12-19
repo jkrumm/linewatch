@@ -1,5 +1,4 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./node_modules/basalt-server/oxlint.json"],
   // drizzle-kit output, generated
   "ignorePatterns": ["drizzle/**"],

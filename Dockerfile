@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # Four stages: `base` installs the API's bun deps + copies source, `ookla`
 # downloads and extracts the speedtest CLI, `fingerprint` hashes the source
-# that went in, `runner` combines them into the final non-root image. Debian, NOT alpine (`oven/bun:1.4.3`, not `-alpine`; the pin matches package.json `packageManager` and CI):
+# that went in, `runner` combines them into the final non-root image. Debian, NOT alpine (`oven/bun:1.5.0`, not `-alpine`; the pin matches package.json `packageManager` and CI):
 # the Ookla CLI's aarch64 build is glibc-linked (docs/DESIGN.md "Dockerfile").
 # Built via `make up` / `make rebuild` — never a raw `docker build`
 # (docker-makefile rule).
 
-FROM oven/bun:1.4.3 AS base
+FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
@@ -16,7 +16,7 @@ COPY src ./src
 COPY drizzle ./drizzle
 COPY drizzle.config.ts ./
 
-FROM oven/bun:1.4.3 AS ookla
+FROM oven/bun:1.5.0 AS ookla
 WORKDIR /tmp/ookla
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -31,7 +31,7 @@ RUN curl -fsSL https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux
 # compares this against the same command run on the host and fails if they
 # differ (scripts/codesum.ts). Keep the COPY list, the RUN list and the
 # Makefile's FINGERPRINT_PATHS identical.
-FROM oven/bun:1.4.3 AS fingerprint
+FROM oven/bun:1.5.0 AS fingerprint
 WORKDIR /app
 COPY scripts ./scripts
 COPY src ./src
@@ -39,7 +39,7 @@ COPY drizzle ./drizzle
 COPY package.json bun.lock Dockerfile ./
 RUN bun scripts/codesum.ts src drizzle package.json bun.lock Dockerfile > /app/.codesum
 
-FROM oven/bun:1.4.3 AS runner
+FROM oven/bun:1.5.0 AS runner
 WORKDIR /app
 
 # curl: the HEALTHCHECK below. ca-certificates: TLS for both curl and the

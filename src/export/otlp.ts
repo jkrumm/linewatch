@@ -1,11 +1,14 @@
 /**
- * A hand-rolled OTLP/HTTP JSON encoder and sender. The wire format needed here is
- * two request bodies (gauges and log records), so this is smaller than pulling in
- * the OpenTelemetry SDK and its transitive tree, and it carries no global state.
+ * A hand-rolled OTLP/HTTP JSON encoder; the transport is basalt-server's sender. The
+ * wire format needed here is two request bodies (gauges and log records), so this is
+ * smaller than pulling in the OpenTelemetry SDK and its transitive tree, and it
+ * carries no global state.
  *
  * The receiver is the host's own collector on loopback, which owns the key,
  * `host.name` and the on-disk queue. This file never sees either.
  */
+
+import { createOtlpSender } from 'basalt-server/telemetry'
 
 export type AttrValue = string | number | boolean
 /** `null` and `undefined` drop the attribute: absent means unknown, never a default. */
@@ -139,62 +142,50 @@ export function encodeLogs(resource: Resource, logs: LogEvent[]) {
   }
 }
 
-/** Per request: a probe batch is ~4k points, which is ~1 MB of JSON. */
-const REQUEST_TIMEOUT_MS = 10_000
-
 /**
- * POSTs to `<endpoint>/v1/metrics` and `<endpoint>/v1/logs`. A 2xx is acceptance:
- * from there the agent's disk queue owns the data. A `partialSuccess` with
- * rejections is counted and logged, not retried — the same bytes would be rejected
- * again, and holding the cursor back would stall every row behind it.
+ * Sends through basalt-server's `createOtlpSender`: it owns the POST, the 10 s timeout,
+ * the in-flight cap and the no-redirect rule. A 2xx is acceptance: from there the agent's
+ * disk queue owns the data. A partial rejection is warned, not retried — the same bytes
+ * would be rejected again, and holding the cursor back would stall every row behind it.
+ * Anything else rejects `send`, which holds the cursor.
  */
 export class OtlpHttpSink implements Sink {
-  private readonly base: string
-  rejected = 0
+  private readonly sender: ReturnType<typeof createOtlpSender>
 
   constructor(
     endpoint: string,
     private readonly resource: Resource,
   ) {
-    this.base = endpoint.replace(/\/+$/, '')
+    // No maxBodyBytes: a probe batch is ~4k points, which is ~1 MB of JSON.
+    this.sender = createOtlpSender({ endpoint, timeoutMs: 10_000, maxInFlight: 1 })
   }
 
   async send(batch: Batch): Promise<void> {
     if (batch.points.length > 0) {
-      await this.post('/v1/metrics', encodeMetrics(this.resource, batch.points))
+      await this.post('metrics', encodeMetrics(this.resource, batch.points))
     }
     if (batch.logs.length > 0) {
-      await this.post('/v1/logs', encodeLogs(this.resource, batch.logs))
+      await this.post('logs', encodeLogs(this.resource, batch.logs))
     }
   }
 
-  private async post(path: string, body: unknown): Promise<void> {
-    const response = await fetch(this.base + path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-    if (!response.ok) {
-      throw new Error(`${path} answered ${response.status}`)
-    }
-    const text = await response.text()
-    if (text === '') return
-    try {
-      const partial = (JSON.parse(text) as { partialSuccess?: Record<string, unknown> })
-        .partialSuccess
-      const rejected = Number(
-        partial?.['rejectedDataPoints'] ?? partial?.['rejectedLogRecords'] ?? 0,
-      )
-      if (rejected > 0) {
-        const message = partial?.['errorMessage'] ?? ''
-        this.rejected += rejected
-        console.warn(
-          `[otlp] ${path} rejected ${rejected} items: ${typeof message === 'string' ? message : JSON.stringify(message)}`,
-        )
-      }
-    } catch {
-      // A body that is not JSON on a 2xx is still an acceptance.
+  private async post(signal: 'metrics' | 'logs', body: unknown): Promise<void> {
+    const path = `/v1/${signal}`
+    const result = await this.sender.send({ signal, encoding: 'json', body: JSON.stringify(body) })
+    switch (result.outcome) {
+      case 'accepted':
+        if (result.rejected !== undefined && result.rejected > 0) {
+          const message = result.rejectedMessage ? `: ${result.rejectedMessage}` : ''
+          console.warn(`[otlp] ${path} rejected ${result.rejected} items${message}`)
+        }
+        return
+      case 'refused':
+        throw new Error(`${path} answered ${result.status}`)
+      case 'timeout':
+      case 'unreachable':
+        throw new Error(`${path} ${result.outcome}: ${result.error}`)
+      default:
+        throw new Error(`${path} not sent: ${result.outcome}`)
     }
   }
 }

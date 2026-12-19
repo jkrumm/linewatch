@@ -156,4 +156,52 @@ describe('startExport', () => {
       expect.stringContaining('export recovered after 2 failed passes'),
     )
   })
+
+  test('warns once on a partial rejection and moves the cursor', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    config.otlpEndpoint = ENDPOINT
+    const posts = spyOn(globalThis, 'fetch').mockImplementation(
+      (async () =>
+        new Response(
+          JSON.stringify({ partialSuccess: { rejectedDataPoints: 2, errorMessage: 'x' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as unknown as typeof fetch,
+    )
+    const timer = captureTimer()
+
+    startExport()
+    insertProbe(Date.now())
+
+    timer.run()
+    await settle()
+    expect(posts).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('/v1/metrics rejected 2 items: x'))
+    expect(errors).not.toHaveBeenCalled()
+
+    timer.run() // the cursor moved: nothing is read again
+    await settle()
+    expect(posts).toHaveBeenCalledTimes(1)
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('recovered'))
+  })
+
+  test('a 503 answer fails the pass and logs it once', async () => {
+    spyOn(console, 'log').mockImplementation(() => {})
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    config.otlpEndpoint = ENDPOINT
+    spyOn(globalThis, 'fetch').mockImplementation(
+      (async () => new Response(null, { status: 503 })) as unknown as typeof fetch,
+    )
+    const timer = captureTimer()
+
+    startExport()
+    insertProbe(Date.now())
+
+    timer.run()
+    await settle()
+    expect(errors).toHaveBeenCalledTimes(1)
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('/v1/metrics answered 503'))
+  })
 })

@@ -90,8 +90,9 @@ export function createApp(deps: { health: () => Response }) {
           },
         }),
       )
-      // Every error is logged once, with the request's trace id: a server error at error severity with its
-      // exception, a client's at warn with its status only (a validation error carries the request body).
+      // Every error is logged once, with the request's trace id (none for /health and the loopback polls,
+      // which get no span): a server error at error severity with its exception, a client's at warn with its
+      // status only (a validation error carries the request body).
       .onError(({ error }) => {
         const response = problemFromError(error, (cause) =>
           log.error('request failed', { error: cause }),

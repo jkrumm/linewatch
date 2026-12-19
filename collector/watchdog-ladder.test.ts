@@ -776,7 +776,7 @@ describe('replaying the record', () => {
     expect(decision.t0).toBe(gatewayStart)
   })
 
-  /** One anchor at zero is `partial` — three networks is the existing defence against one provider. */
+  /** One anchor at zero is `partial` — separate networks are the existing defence against one provider. */
   test('one dead anchor is partial and never actionable', () => {
     const input = armedInput()
     const oneDown = [

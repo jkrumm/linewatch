@@ -158,7 +158,7 @@ describe('rangeSummary — degraded cycles', () => {
   })
 
   // The regression: `MAX(loss_pct)` over every target made one anchor's bad
-  // minute a line problem — the exact failure three anchors on three networks
+  // minute a line problem — the exact failure anchors on different networks
   // exist to prevent (docs/DESIGN.md "Targets"). On the live database it
   // inflated the headline by a third (12 any-target vs 9 all-WAN).
   describe('one anchor is not the line', () => {

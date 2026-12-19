@@ -137,7 +137,7 @@ export function rangeSummary(
   // outage means minus the totality: `MIN(loss_pct)` over the cycle's WAN
   // anchors is the *best* anchor it reached, so the threshold only trips when
   // every one of them was hurting. One anchor deprioritising ICMP is not a line
-  // problem — that is exactly why three of them sit on three networks. Cycles
+  // problem — that is exactly why the anchors sit on different networks. Cycles
   // already inside a materialised outage are excluded so a real outage is not
   // double-counted as degradation. `ended_at` is the FIRST UP cycle (the detector
   // stamps it on the recovering cycle), so that cycle is outside the outage and a

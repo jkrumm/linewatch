@@ -143,9 +143,9 @@ AGENTS.md, Gotchas).
   they are a single file that opens read-only anywhere.
 - Snapshots land in **`./backups/`** — outside the database directory, owned by
   the host user, gitignored.
-- **`make db-restore FROM=<file>.db`** verifies the snapshot's integrity *first*,
-  stops the app (restoring under a live writer would lose or interleave its
-  writes), **refuses if the live database holds measurements the snapshot does
+- **`make db-restore FROM=<file>.db`** stops the app first (restoring under a
+  live writer would lose or interleave its writes), then verifies the snapshot's
+  integrity, **refuses if the live database holds measurements the snapshot does
   not**, archives what it is about to replace into `./backups` with `.backup`,
   restores with `.backup`, and verifies integrity **and row count** before
   starting the app again. The app is restarted on every exit path, refusals

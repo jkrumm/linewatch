@@ -8,7 +8,8 @@ const CYCLE_MS = CYCLE_S * 1000
 const HOUR_MS = 60 * 60 * 1000
 const T0 = 10 * HOUR_MS
 
-// The WAN anchors exactly as src/config.ts scopes them. `gateway` is a
+// A WAN set of three fixture anchors, one more than src/config.ts configures,
+// so the any-vs-all rules can be told apart. `gateway` is a
 // diagnostic, not an anchor, so it is deliberately absent: a gateway-only loss
 // is a local problem and must never read as a home-line degradation.
 const WAN = ['cloudflare', 'google', 'anchor3'] as const

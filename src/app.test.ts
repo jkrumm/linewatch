@@ -28,34 +28,73 @@ describe('the composed app', () => {
     expect((await request('/health', 'HEAD')).status).toBe(200)
   })
 
-  test('an unknown path answers 404 and is logged', async () => {
-    const log = spyOn(console, 'error').mockImplementation(() => undefined)
-    try {
-      expect((await request('/nope')).status).toBe(404)
-      expect(log).toHaveBeenCalledTimes(1)
-    } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('an error answers a problem document, on a mounted route too', async () => {
-    const log = spyOn(console, 'error').mockImplementation(() => undefined)
+  test('an unknown path answers a problem document and is logged once at warn, with a trace id', async () => {
+    const telemetry = recordingTelemetry()
     try {
       const unknown = await request('/nope')
+      expect(unknown.status).toBe(404)
       expect(unknown.headers.get('content-type')).toBe('application/problem+json')
       expect(await unknown.json()).toMatchObject({ status: 404, type: 'not_found' })
 
+      expect(telemetry.logs).toHaveLength(1)
+      const [record] = telemetry.logs
+      expect(record).toMatchObject({
+        body: 'request refused',
+        severityText: 'WARN',
+        attributes: { status: 404 },
+      })
+      expect(record?.traceId).toHaveLength(32)
+    } finally {
+      telemetry.stop()
+    }
+  })
+
+  test('a failed validation is logged once at warn, with its status and not the request body', async () => {
+    const telemetry = recordingTelemetry()
+    try {
       const invalid = await app.handle(
         new Request('http://localhost/api/probes', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-          body: '{}',
+          body: '{"secret-field":"x"}',
         }),
       )
+      expect(invalid.headers.get('content-type')).toBe('application/problem+json')
       expect(await invalid.json()).toMatchObject({ status: 422, type: 'validation' })
-      expect(log).toHaveBeenCalledTimes(2)
+
+      expect(telemetry.logs).toHaveLength(1)
+      const [record] = telemetry.logs
+      expect(record).toMatchObject({ severityText: 'WARN', attributes: { status: 422 } })
+      expect(JSON.stringify(record?.attributes)).not.toContain('secret-field')
+      expect(record?.traceId).toHaveLength(32)
     } finally {
-      log.mockRestore()
+      telemetry.stop()
+    }
+  })
+
+  test('a handler that throws answers a 500 problem document and is logged once at error, with a trace id', async () => {
+    // Not /health: the request span ignores it, so a failure there has no trace to join.
+    const select = spyOn(db, 'select').mockImplementation(() => {
+      throw new Error('boom')
+    })
+    const telemetry = recordingTelemetry()
+    try {
+      const response = await request('/api/status')
+      expect(response.status).toBe(500)
+      expect(response.headers.get('content-type')).toBe('application/problem+json')
+      expect(await response.json()).toMatchObject({ status: 500, type: 'internal_server_error' })
+
+      expect(telemetry.logs).toHaveLength(1)
+      const [record] = telemetry.logs
+      expect(record).toMatchObject({
+        body: 'request failed',
+        severityText: 'ERROR',
+        attributes: { 'exception.type': 'Error', 'exception.message': 'boom' },
+      })
+      expect(record?.traceId).toHaveLength(32)
+    } finally {
+      select.mockRestore()
+      telemetry.stop()
     }
   })
 

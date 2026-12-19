@@ -1,10 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { recordingTelemetry } from 'basalt-server/test'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
+import { config } from '../config.js'
+import { db as liveDb } from '../db/client.js'
 import { createTestDb } from '../db/test-db.js'
 import { event, outage, probeCycle, probeSample, speedTest } from '../db/schema.js'
 import { Exporter } from '../export/exporter.js'
 import type { Sink } from '../export/otlp.js'
-import { MIN_RETENTION_DAYS, runRetention } from './retention.js'
+import { MIN_RETENTION_DAYS, runRetention, startRetention } from './retention.js'
 
 const DAY = 86_400_000
 const NOW = 1_800_000_000_000
@@ -86,5 +89,35 @@ describe('retention', () => {
     await exporter.tick()
     await runRetention(db, { days: 90, now: NOW, pauseMs: 0 })
     expect(count(db, probeSample)).toBe(1)
+  })
+})
+
+describe('startRetention', () => {
+  const originalDays = config.retentionDays
+  afterEach(() => {
+    config.retentionDays = originalDays
+  })
+
+  test('a failed run is one error record with its message', async () => {
+    config.retentionDays = 90
+    const select = spyOn(liveDb, 'select').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    const console = spyOn(globalThis.console, 'error').mockImplementation(() => undefined)
+    const telemetry = recordingTelemetry()
+    const cron = startRetention()
+    try {
+      await cron?.trigger()
+      expect(telemetry.logs).toHaveLength(1)
+      expect(telemetry.logs[0]).toMatchObject({
+        body: '[retention] failed: disk full',
+        severityText: 'ERROR',
+      })
+    } finally {
+      cron?.stop()
+      telemetry.stop()
+      console.mockRestore()
+      select.mockRestore()
+    }
   })
 })

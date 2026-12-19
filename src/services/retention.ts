@@ -4,6 +4,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import { config } from '../config.js'
 import { db } from '../db/client.js'
 import { exportCursor } from '../db/schema.js'
+import { log } from '../lib/log.js'
 import type * as schema from '../db/schema.js'
 import { STREAMS } from '../export/streams.js'
 
@@ -112,7 +113,7 @@ export function startRetention(): Cron | null {
       const result = await runRetention(db, { days })
       console.log(`[retention] ${JSON.stringify(result)}`)
     } catch (error) {
-      console.error(`[retention] failed: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[retention] failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   })
 }

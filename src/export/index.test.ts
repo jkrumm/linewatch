@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { recordingTelemetry } from 'basalt-server/test'
 
 // Set before the dynamic imports below: config.ts and db/client.ts read the
 // environment when they load, and this file must never open a real database.
@@ -17,10 +18,22 @@ const originalEndpoint = config.otlpEndpoint
 
 beforeEach(resetSharedDb)
 afterAll(resetSharedDb)
+let stopRecording: (() => void) | undefined
 afterEach(() => {
   config.otlpEndpoint = originalEndpoint
+  stopRecording?.()
+  stopRecording = undefined
   mock.restore()
 })
+
+/** The error records of this test, as their messages; the console line is silenced. Stopped after the test. */
+function recordErrors(): () => string[] {
+  spyOn(globalThis.console, 'error').mockImplementation(() => {})
+  const telemetry = recordingTelemetry()
+  stopRecording = () => telemetry.stop()
+  return () =>
+    telemetry.logs.filter((record) => record.severityText === 'ERROR').map((r) => String(r.body))
+}
 
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
@@ -62,18 +75,16 @@ describe('createExporter', () => {
     expect(createExporter()).toBeNull()
   })
 
-  test('is off, with a log line, for a non-http endpoint', () => {
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    config.otlpEndpoint = 'ftp://agent.test:4318'
+  test.each([
+    ['a non-http endpoint', 'ftp://agent.test:4318'],
+    ['a value that is not a URL', 'not a url'],
+  ])('is off, with an error record, for %s', (_name, endpoint) => {
+    const errors = recordErrors()
+    config.otlpEndpoint = endpoint
     expect(createExporter()).toBeNull()
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('export is off'))
-  })
-
-  test('is off, with a log line, for a value that is not a URL', () => {
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    config.otlpEndpoint = 'not a url'
-    expect(createExporter()).toBeNull()
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('export is off'))
+    expect(errors()).toEqual([
+      '[otlp] LINEWATCH_OTLP_ENDPOINT is not an http(s) URL — export is off',
+    ])
   })
 
   test('builds an exporter for an http(s) endpoint', () => {
@@ -120,7 +131,7 @@ describe('startExport', () => {
 
   test('backs off after a refused batch, logs it once, and recovers', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    const errors = recordErrors()
     config.otlpEndpoint = ENDPOINT
     let refuse = true
     const posts = acceptingFetch(() => refuse)
@@ -131,8 +142,8 @@ describe('startExport', () => {
 
     timer.run() // first refusal: logged
     await settle()
-    expect(errors).toHaveBeenCalledTimes(1)
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('export refused (1 in a row)'))
+    expect(errors()).toHaveLength(1)
+    expect(errors()[0]).toContain('export refused (1 in a row)')
 
     timer.run() // skipped: one tick of backoff
     await settle()
@@ -141,7 +152,7 @@ describe('startExport', () => {
     timer.run() // retried, refused again; the second failure is not logged
     await settle()
     expect(posts).toHaveBeenCalledTimes(2)
-    expect(errors).toHaveBeenCalledTimes(1)
+    expect(errors()).toHaveLength(1)
 
     timer.run() // two ticks of backoff
     timer.run()
@@ -160,7 +171,7 @@ describe('startExport', () => {
   test('warns once on a partial rejection and moves the cursor', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    const errors = recordErrors()
     config.otlpEndpoint = ENDPOINT
     const posts = spyOn(globalThis, 'fetch').mockImplementation(
       (async () =>
@@ -179,7 +190,7 @@ describe('startExport', () => {
     expect(posts).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('/v1/metrics rejected 2 items: x'))
-    expect(errors).not.toHaveBeenCalled()
+    expect(errors()).toEqual([])
 
     timer.run() // the cursor moved: nothing is read again
     await settle()
@@ -189,7 +200,7 @@ describe('startExport', () => {
 
   test('a 503 answer fails the pass and logs it once', async () => {
     spyOn(console, 'log').mockImplementation(() => {})
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    const errors = recordErrors()
     config.otlpEndpoint = ENDPOINT
     spyOn(globalThis, 'fetch').mockImplementation(
       (async () => new Response(null, { status: 503 })) as unknown as typeof fetch,
@@ -201,7 +212,7 @@ describe('startExport', () => {
 
     timer.run()
     await settle()
-    expect(errors).toHaveBeenCalledTimes(1)
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('/v1/metrics answered 503'))
+    expect(errors()).toHaveLength(1)
+    expect(errors()[0]).toContain('/v1/metrics answered 503')
   })
 })

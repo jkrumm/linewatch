@@ -19,7 +19,7 @@ has its own file: [`services/router/AGENTS.md`](services/router/AGENTS.md).
 - `config.ts` parses the environment with `basalt-server/env`: a wrong value stops the boot naming the
   variable (never the value), an empty one takes the default. Two settings stay lenient by design, the OTLP
   endpoint (export off) and the router poller's (`services/router/config.ts` never throws).
-- A thrown error and a failed validation answer an RFC 9457 problem document (`app.ts`), and every one is logged.
+- A thrown error and a failed validation answer an RFC 9457 problem document (`app.ts`), and every one is logged once through the package's logger (`lib/log.ts`): a 5xx at error severity with its exception, a client error at warn with its status only, both with the request's trace id (a path the request span ignores, `/health`, has none).
 - Range reads **must** bucket in SQL.
   Never return raw rows for a long range — `probe_sample` grows ~4.2M rows/year.
 - Outages are materialised on write by `services/outage-detector.ts`, not derived

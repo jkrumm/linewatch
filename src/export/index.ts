@@ -1,5 +1,6 @@
 import { config } from '../config.js'
 import { db } from '../db/client.js'
+import { log } from '../lib/log.js'
 import { Exporter } from './exporter.js'
 import { OtlpHttpSink } from './otlp.js'
 import type { Resource } from './otlp.js'
@@ -42,7 +43,7 @@ export function createExporter(): Exporter | null {
     const url = new URL(endpoint)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('not http(s)')
   } catch {
-    console.error('[otlp] LINEWATCH_OTLP_ENDPOINT is not an http(s) URL — export is off')
+    log.error('[otlp] LINEWATCH_OTLP_ENDPOINT is not an http(s) URL — export is off')
     return null
   }
   return new Exporter(db, new OtlpHttpSink(endpoint, exportResource()), mapContext)
@@ -59,7 +60,7 @@ export function startExport(): { exporter: Exporter; stop: () => void } | null {
   try {
     exporter.ensureCursors()
   } catch (error) {
-    console.error(`[otlp] could not prepare the export cursors — export is off: ${String(error)}`)
+    log.error(`[otlp] could not prepare the export cursors — export is off: ${String(error)}`)
     return null
   }
 
@@ -87,7 +88,7 @@ export function startExport(): { exporter: Exporter; stop: () => void } | null {
         skip = Math.min(2 ** (failures - 1), MAX_BACKOFF_TICKS)
         if (failures === 1 || failures % LOG_EVERY_FAILURES === 0) {
           // Nothing is dropped: the cursor did not move, so the rows are re-read.
-          console.error(
+          log.error(
             `[otlp] export refused (${failures} in a row), rows stay in SQLite and are retried: ${error instanceof Error ? error.message : String(error)}`,
           )
         }

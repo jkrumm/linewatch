@@ -5,6 +5,7 @@ import { autoHead } from 'elysia/auto-head'
 import { bearer, parseTokens, problemFromError, requestSpan } from 'basalt-server/elysia'
 import { config } from './config.js'
 import { ACTOR_HEADER, POLLING_ACTORS } from './lib/actor.js'
+import { log } from './lib/log.js'
 import { healthRoute } from './routes/health.js'
 import { probesRoutes } from './routes/probes.js'
 import { statusRoute } from './routes/status.js'
@@ -89,10 +90,14 @@ export function createApp(deps: { health: () => Response }) {
           },
         }),
       )
-      // Every error is logged here, a client's too; the library's report hook sees server errors only.
+      // Every error is logged once, with the request's trace id: a server error at error severity with its
+      // exception, a client's at warn with its status only (a validation error carries the request body).
       .onError(({ error }) => {
-        console.error('[error]', error)
-        return problemFromError(error, () => undefined)
+        const response = problemFromError(error, (cause) =>
+          log.error('request failed', { error: cause }),
+        )
+        if (response.status < 500) log.warn('request refused', { status: response.status })
+        return response
       })
       .use(healthRoute(deps.health))
       .use(probesRoutes)

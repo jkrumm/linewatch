@@ -40,7 +40,7 @@ const ADDRS: Record<string, string> = {
   gateway: '192.168.1.1',
   cloudflare: '1.1.1.1',
   google: '8.8.8.8',
-  quad9: '9.9.9.9',
+  anchor3: '192.0.2.9',
 }
 
 /** One cycle: every configured target, with per-target loss. */
@@ -79,7 +79,7 @@ function seedOutage(startedAt: number, endedAt: number | null): number {
       endedAt,
       durationS: endedAt === null ? null : Math.round((endedAt - startedAt) / 1000),
       cycles: 1,
-      evidence: JSON.stringify(['cloudflare', 'google', 'quad9']),
+      evidence: JSON.stringify(['cloudflare', 'google', 'anchor3']),
     })
     .returning({ id: outage.id })
     .get()
@@ -111,14 +111,14 @@ async function summary(from: number, to: number): Promise<Summary> {
 describe('GET /api/outages — degraded cycles are a WAN quorum, not the worst target', () => {
   test('every anchor degraded with a clean gateway counts', async () => {
     const ts = freshTs()
-    seedCycle(ts, { cloudflare: 60, google: 60, quad9: 60 })
+    seedCycle(ts, { cloudflare: 60, google: 60, anchor3: 60 })
 
     expect((await summary(ts - CYCLE_MS, ts + CYCLE_MS)).degradedCycles).toBe(1)
   })
 
   test('one anchor deprioritising ICMP does not', async () => {
     const ts = freshTs()
-    seedCycle(ts, { quad9: 100 })
+    seedCycle(ts, { anchor3: 100 })
 
     expect((await summary(ts - CYCLE_MS, ts + CYCLE_MS)).degradedCycles).toBe(0)
   })
@@ -132,7 +132,7 @@ describe('GET /api/outages — degraded cycles are a WAN quorum, not the worst t
 
   test('an all-four degradation counts exactly once', async () => {
     const ts = freshTs()
-    seedCycle(ts, { gateway: 80, cloudflare: 80, google: 80, quad9: 80 })
+    seedCycle(ts, { gateway: 80, cloudflare: 80, google: 80, anchor3: 80 })
     seedCycle(ts + CYCLE_MS, { cloudflare: 80 })
 
     expect((await summary(ts - CYCLE_MS, ts + 2 * CYCLE_MS)).degradedCycles).toBe(1)

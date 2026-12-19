@@ -95,7 +95,7 @@ function samples() {
     sample('gateway', HOME_GW),
     sample('cloudflare', '1.1.1.1'),
     sample('google', '8.8.8.8'),
-    sample('quad9', '9.9.9.9'),
+    sample('anchor3', '192.0.2.9'),
   ]
 }
 

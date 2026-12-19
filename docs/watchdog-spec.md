@@ -107,7 +107,7 @@ Everything in this section is implemented, tested and deployed.
 self-recovery. Twenty-three minutes after installation the line dropped for 90 s
 on its own. Two heartbeats went missing — the push cannot leave a house with no
 WAN — then a `down` beat landed carrying `WAN down 1m30s (3 cycles:
-cloudflare,google,quad9), gateway ok 1.0ms`, then recovery. Total silence 135 s.
+cloudflare,google,quad9), gateway ok — three anchors when it was recorded 1.0ms`, then recovery. Total silence 135 s.
 **It did not page**, which is the correct answer for a line that fixes itself.
 
 ---

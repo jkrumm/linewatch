@@ -14,14 +14,13 @@ export interface Target {
 }
 
 // docs/DESIGN.md "Targets" — gateway distinguishes "router down" from "WAN
-// down"; three WAN anchors on three different networks so a single
+// down"; two WAN anchors on two different networks so a single
 // provider's outage or ICMP deprioritisation cannot register as a local
-// outage (a WAN outage requires all three to fail in the same cycle).
+// outage (a WAN outage requires both to fail in the same cycle).
 const DEFAULT_TARGETS: Target[] = [
   { name: 'gateway', addr: '192.168.1.1', scope: 'gateway' },
   { name: 'cloudflare', addr: '1.1.1.1', scope: 'wan' },
   { name: 'google', addr: '8.8.8.8', scope: 'wan' },
-  { name: 'quad9', addr: '9.9.9.9', scope: 'wan' },
 ]
 
 function parseTargets(raw: string | undefined): Target[] {

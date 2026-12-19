@@ -11,7 +11,7 @@ const T0 = Date.UTC(2026, 10, 15, 8, 0, 0)
 const ALL_WAN_DOWN = [
   { target: 'cloudflare', received: 0 },
   { target: 'google', received: 0 },
-  { target: 'quad9', received: 0 },
+  { target: 'anchor3', received: 0 },
 ]
 
 /**

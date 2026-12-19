@@ -71,8 +71,8 @@ export interface RangeSummary {
    * fires on `received === 0`, so these are real degradation the outage table
    * cannot show.
    *
-   * All WAN anchors, not the worst target: docs/DESIGN.md puts three anchors on
-   * three different networks precisely so one provider deprioritising ICMP
+   * All WAN anchors, not the worst target: docs/DESIGN.md puts the anchors on
+   * different networks precisely so one provider deprioritising ICMP
    * cannot register as a line problem, and `MAX(loss_pct)` over every target
    * threw that away. The gateway is excluded outright — it is a diagnostic that
    * separates "router down" from "WAN down", so gateway loss is a *local*

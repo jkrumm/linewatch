@@ -89,11 +89,14 @@ collector writing into the renamed inode and the visible log frozen at zero.
 | `gateway` | 192.168.1.1 | Distinguishes "router down" from "WAN down" |
 | `cloudflare` | 1.1.1.1 | WAN anchor |
 | `google` | 8.8.8.8 | WAN anchor |
-| `quad9` | 9.9.9.9 | WAN anchor |
 
-Three WAN anchors on three different networks so a single provider's outage or
+Two WAN anchors on two different networks so a single provider's outage or
 ICMP deprioritisation cannot register as a local outage. A WAN outage requires
-**all three** to fail in the same cycle.
+**both** to fail in the same cycle. A third anchor, Quad9 (9.9.9.9), was dropped
+on 2026-12-19: it answers from a farther anycast node on this line (24 h median
+10.6 ms against 5.1 ms for the other two), which doubled the headline latency
+without saying anything about the line. Its old rows stay in SQLite and age out
+with retention.
 
 Baseline on this line, 2026-07-30: 4.18 ms avg to 1.1.1.1, 0% loss, 0.62 ms
 stddev over 30 packets.
@@ -104,7 +107,7 @@ stddev over 30 packets.
   probing, then idle. Gives 30-second outage resolution.
 - **Speed test: hourly.** Ookla CLI, ~250 MB–1 GB of traffic per run.
 
-Volume: 4 targets × 2880 cycles/day = 11.5k rows/day, ~4.2M/year. SQLite is
+Volume: 3 targets × 2880 cycles/day = 8.6k rows/day, ~3.2M/year. SQLite is
 comfortable there with the right indexes. Pruning is the retention job below (90 days in SQLite, the rest in ClickHouse).
 
 ## Schema

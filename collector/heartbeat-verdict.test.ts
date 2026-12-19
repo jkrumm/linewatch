@@ -34,7 +34,7 @@ function samples(ts: number, overrides: Partial<StatusSample>[] = []): StatusSam
     { target: 'gateway', scope: 'gateway', ts, received: 20, lossPct: 0, medMs: 1.02 },
     { target: 'cloudflare', scope: 'wan', ts, received: 20, lossPct: 0, medMs: 4.4 },
     { target: 'google', scope: 'wan', ts, received: 20, lossPct: 0, medMs: 5.1 },
-    { target: 'quad9', scope: 'wan', ts, received: 20, lossPct: 0, medMs: 6.0 },
+    { target: 'anchor3', scope: 'wan', ts, received: 20, lossPct: 0, medMs: 6.0 },
   ]
   return base.map((sample, i) => ({ ...sample, ...overrides[i] }))
 }
@@ -174,7 +174,7 @@ describe('decideHeartbeat', () => {
             scope: 'wan',
             startedAt: NOW - 450_000,
             cycles: 15,
-            evidence: ['cloudflare', 'google', 'quad9'],
+            evidence: ['cloudflare', 'google', 'anchor3'],
           },
         ],
         lastSamples: samples(NOW - 10_000, [
@@ -188,7 +188,7 @@ describe('decideHeartbeat', () => {
     expect(verdict.status).toBe('down')
     expect(verdict.reason).toBe('wan_outage')
     expect(verdict.msg).toContain('7m30s')
-    expect(verdict.msg).toContain('cloudflare,google,quad9')
+    expect(verdict.msg).toContain('cloudflare,google,anchor3')
     expect(verdict.msg).toContain('gateway ok 1.0ms')
   })
 
@@ -201,7 +201,7 @@ describe('decideHeartbeat', () => {
             scope: 'wan',
             startedAt: NOW - 450_000,
             cycles: 15,
-            evidence: ['cloudflare', 'google', 'quad9'],
+            evidence: ['cloudflare', 'google', 'anchor3'],
           },
           { scope: 'gateway', startedAt: NOW - 90_000, cycles: 3, evidence: ['gateway'] },
         ],
@@ -245,18 +245,18 @@ describe('decideHeartbeat', () => {
           { ts: NOW - 300_000 },
           { ts: NOW - 300_000 },
         ]),
-        wanTargets: ['cloudflare', 'google', 'quad9'],
+        wanTargets: ['cloudflare', 'google', 'anchor3'],
       }),
     })
     expect(verdict.status).toBe('down')
     expect(verdict.reason).toBe('wan_unmeasured')
     expect(verdict.msg).toContain('cloudflare 5m old')
-    expect(verdict.msg).toContain('quad9 5m old')
+    expect(verdict.msg).toContain('anchor3 5m old')
   })
 
   test('a configured WAN anchor with no sample at all is down', () => {
     const verdict = decide({
-      status: snapshot({ wanTargets: ['cloudflare', 'google', 'quad9', 'akamai'] }),
+      status: snapshot({ wanTargets: ['cloudflare', 'google', 'anchor3', 'akamai'] }),
     })
     expect(verdict.status).toBe('down')
     expect(verdict.reason).toBe('wan_unmeasured')
@@ -264,7 +264,9 @@ describe('decideHeartbeat', () => {
   })
 
   test('every configured WAN anchor measured fresh stays up', () => {
-    const verdict = decide({ status: snapshot({ wanTargets: ['cloudflare', 'google', 'quad9'] }) })
+    const verdict = decide({
+      status: snapshot({ wanTargets: ['cloudflare', 'google', 'anchor3'] }),
+    })
     expect(verdict.status).toBe('up')
   })
 

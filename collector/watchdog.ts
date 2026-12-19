@@ -107,7 +107,6 @@ const DEFAULT_TARGETS: Target[] = [
   { name: 'gateway', addr: '192.168.1.1', scope: 'gateway' },
   { name: 'cloudflare', addr: '1.1.1.1', scope: 'wan' },
   { name: 'google', addr: '8.8.8.8', scope: 'wan' },
-  { name: 'quad9', addr: '9.9.9.9', scope: 'wan' },
 ]
 
 /** Same format the collector and the server both parse. One string, three readers, no drift. */

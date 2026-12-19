@@ -7,14 +7,14 @@ const T0 = 1_000_000
 const CYCLE_MS = 30_000
 
 function cycle(
-  overrides: Partial<Record<'gateway' | 'cloudflare' | 'google' | 'quad9', boolean>>,
+  overrides: Partial<Record<'gateway' | 'cloudflare' | 'google' | 'anchor3', boolean>>,
 ): TargetCycleResult[] {
-  const down = { gateway: false, cloudflare: false, google: false, quad9: false, ...overrides }
+  const down = { gateway: false, cloudflare: false, google: false, anchor3: false, ...overrides }
   return [
     { target: 'gateway', scope: 'gateway', down: down.gateway },
     { target: 'cloudflare', scope: 'wan', down: down.cloudflare },
     { target: 'google', scope: 'wan', down: down.google },
-    { target: 'quad9', scope: 'wan', down: down.quad9 },
+    { target: 'anchor3', scope: 'wan', down: down.anchor3 },
   ]
 }
 
@@ -32,7 +32,7 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(1)
@@ -40,7 +40,7 @@ describe('OutageDetector', () => {
     expect(rows[0]?.startedAt).toBe(T0)
     expect(rows[0]?.cycles).toBe(1)
     expect(rows[0]?.endedAt).toBeNull()
-    expect(JSON.parse(rows[0]?.evidence ?? '[]')).toEqual(['cloudflare', 'google', 'quad9'])
+    expect(JSON.parse(rows[0]?.evidence ?? '[]')).toEqual(['cloudflare', 'google', 'anchor3'])
   })
 
   test('opens a gateway outage independently of WAN state', () => {
@@ -59,9 +59,9 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0 + 2 * CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0 + 2 * CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true }))
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(1)
@@ -73,8 +73,8 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true }))
     detector.ingest(T0 + 2 * CYCLE_MS, cycle({})) // recovered
 
     const rows = db.select().from(outage).all()
@@ -88,7 +88,7 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
     detector.ingest(T0 + CYCLE_MS, cycle({}))
 
     const rows = db.select().from(outage).all()
@@ -101,9 +101,9 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
     detector.ingest(T0 + CYCLE_MS, cycle({})) // closes
-    detector.ingest(T0 + 2 * CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true })) // opens again
+    detector.ingest(T0 + 2 * CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true })) // opens again
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(2)
@@ -116,7 +116,7 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ gateway: true, cloudflare: true, google: true, quad9: true }))
+    detector.ingest(T0, cycle({ gateway: true, cloudflare: true, google: true, anchor3: true }))
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(2)
@@ -126,12 +126,12 @@ describe('OutageDetector', () => {
   test('restart recovery: reloading an open outage from the DB extends rather than duplicates it', () => {
     const db = createTestDb()
     const first = new OutageDetector(db)
-    first.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
+    first.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
 
     // Simulate a process restart: a fresh detector instance over the same DB.
     const second = new OutageDetector(db)
     second.load()
-    second.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true }))
+    second.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true }))
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(1)
@@ -142,7 +142,7 @@ describe('OutageDetector', () => {
   test('restart recovery: a fresh detector correctly closes an outage it did not open', () => {
     const db = createTestDb()
     const first = new OutageDetector(db)
-    first.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
+    first.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
 
     const second = new OutageDetector(db)
     second.ingest(T0 + CYCLE_MS, cycle({})) // second detector lazily loads on first ingest
@@ -156,8 +156,8 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true })) // exact replay
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true })) // exact replay
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(1)
@@ -168,9 +168,9 @@ describe('OutageDetector', () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
 
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true }))
-    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, quad9: true })) // spool replay of the same cycle
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true }))
+    detector.ingest(T0 + CYCLE_MS, cycle({ cloudflare: true, google: true, anchor3: true })) // spool replay of the same cycle
 
     const rows = db.select().from(outage).all()
     expect(rows).toHaveLength(1)
@@ -180,7 +180,7 @@ describe('OutageDetector', () => {
   test("a cycle with no results for a scope is unknown: it never closes that scope's open outage", () => {
     const db = createTestDb()
     const detector = new OutageDetector(db)
-    detector.ingest(T0, cycle({ cloudflare: true, google: true, quad9: true, gateway: true }))
+    detector.ingest(T0, cycle({ cloudflare: true, google: true, anchor3: true, gateway: true }))
 
     // Only the gateway reported; the WAN scope is empty, not "up".
     detector.ingest(T0 + CYCLE_MS, [{ target: 'gateway', scope: 'gateway', down: false }])

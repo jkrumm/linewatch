@@ -95,7 +95,7 @@ function record(over: Partial<RecordEvidence> = {}): RecordEvidence {
     wanAnchors: [
       { target: 'cloudflare', received: 20 },
       { target: 'google', received: 20 },
-      { target: 'quad9', received: 20 },
+      { target: 'anchor3', received: 20 },
     ],
     onHomeLine: true,
     gatewayAddr: '192.168.1.1',
@@ -112,7 +112,7 @@ function self(over: Partial<SelfEvidence> = {}): SelfEvidence {
     wanAnchors: [
       { target: 'cloudflare', received: 5 },
       { target: 'google', received: 5 },
-      { target: 'quad9', received: 5 },
+      { target: 'anchor3', received: 5 },
     ],
     v6: { target: 'cloudflare-v6', received: 5 },
     onHomeLine: 1,
@@ -125,7 +125,7 @@ function self(over: Partial<SelfEvidence> = {}): SelfEvidence {
 const ALL_WAN_DOWN = [
   { target: 'cloudflare', received: 0 },
   { target: 'google', received: 0 },
-  { target: 'quad9', received: 0 },
+  { target: 'anchor3', received: 0 },
 ]
 
 /** Everything a fully-authorised action needs, so a test can remove one thing at a time. */
@@ -163,7 +163,7 @@ describe('classify', () => {
     const anchors = [
       { target: 'cloudflare', received: 0 },
       { target: 'google', received: 5 },
-      { target: 'quad9', received: 5 },
+      { target: 'anchor3', received: 5 },
     ]
     const input = armedInput({
       record: record({ wanAnchors: anchors }),
@@ -678,7 +678,7 @@ describe('replaying the record', () => {
     const degraded = [
       { target: 'cloudflare', received: 12 },
       { target: 'google', received: 11 },
-      { target: 'quad9', received: 12 },
+      { target: 'anchor3', received: 12 },
     ]
     const decision = decide({
       ...input,
@@ -782,7 +782,7 @@ describe('replaying the record', () => {
     const oneDown = [
       { target: 'cloudflare', received: 0 },
       { target: 'google', received: 5 },
-      { target: 'quad9', received: 5 },
+      { target: 'anchor3', received: 5 },
     ]
     const decision = decide({
       ...input,
@@ -1052,7 +1052,7 @@ describe('the ledger the decision writes', () => {
     const unmeasured = [
       { target: 'cloudflare', received: null },
       { target: 'google', received: null },
-      { target: 'quad9', received: null },
+      { target: 'anchor3', received: null },
     ]
     const input = armedInput({
       record: null,
@@ -1323,7 +1323,7 @@ describe('a recovery has to hold', () => {
           wanAnchors: [
             { target: 'cloudflare', received: 0 },
             { target: 'google', received: 0 },
-            { target: 'quad9', received: 2 },
+            { target: 'anchor3', received: 2 },
           ],
         }),
         self: self({
@@ -1331,7 +1331,7 @@ describe('a recovery has to hold', () => {
           wanAnchors: [
             { target: 'cloudflare', received: 0 },
             { target: 'google', received: 0 },
-            { target: 'quad9', received: 1 },
+            { target: 'anchor3', received: 1 },
           ],
         }),
         ledger: ledger({ ladder: laddered, ...over }),
@@ -2350,7 +2350,7 @@ describe('a record anchor older than the stale bound is no evidence', () => {
       record: record({
         newestSampleTs: now - 10_000,
         gateway: { target: 'gateway', received: 20, ts: now - 10_000 },
-        wanAnchors: [wan('cloudflare'), wan('google'), wan('quad9')],
+        wanAnchors: [wan('cloudflare'), wan('google'), wan('anchor3')],
       }),
       self: self({
         probeTs: now,
@@ -2507,7 +2507,7 @@ describe('the probe and the record contradicting each other', () => {
               wanAnchors: [
                 { target: 'cloudflare', received: null },
                 { target: 'google', received: 0 },
-                { target: 'quad9', received: 0 },
+                { target: 'anchor3', received: 0 },
               ],
             }),
           }

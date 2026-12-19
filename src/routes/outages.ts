@@ -27,7 +27,7 @@ const RangeSummarySchema = z.object({
     .number()
     .int()
     .describe(
-      'Cycles in which EVERY WAN anchor lost ≥ degradedLossPct while no outage row covered them — degradation the outage table structurally cannot show. All anchors, not the worst one: three anchors sit on three networks so that one provider deprioritising ICMP is not a line problem. The gateway is excluded — gateway loss is a LOCAL problem, not a home-line degradation.',
+      'Cycles in which EVERY WAN anchor lost ≥ degradedLossPct while no outage row covered them — degradation the outage table structurally cannot show. All anchors, not the worst one: the anchors sit on different networks so that one provider deprioritising ICMP is not a line problem. The gateway is excluded — gateway loss is a LOCAL problem, not a home-line degradation.',
     ),
   degradedLossPct: z
     .number()

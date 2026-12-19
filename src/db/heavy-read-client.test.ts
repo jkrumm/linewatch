@@ -31,7 +31,7 @@ const writer = drizzle(sqlite, { schema })
 migrate(writer, { migrationsFolder: join(import.meta.dir, '../../drizzle') })
 writer.run(sql`
   WITH RECURSIVE k(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM k WHERE n < ${CYCLES - 1}),
-  t(target) AS (VALUES ('gateway'), ('cloudflare'), ('google'), ('quad9'))
+  t(target) AS (VALUES ('gateway'), ('cloudflare'), ('google'), ('anchor3'))
   INSERT INTO probe_sample (ts, target, addr, sent, received, loss_pct, min_ms, med_ms, max_ms, avg_ms)
   SELECT ${T0} + k.n * 30000, t.target, '0.0.0.0', 20, 20, 0, 4, 4 + (k.n % 7), 9, 5 FROM k, t
 `)

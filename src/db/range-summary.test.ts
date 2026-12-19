@@ -11,13 +11,13 @@ const T0 = 10 * HOUR_MS
 // The WAN anchors exactly as src/config.ts scopes them. `gateway` is a
 // diagnostic, not an anchor, so it is deliberately absent: a gateway-only loss
 // is a local problem and must never read as a home-line degradation.
-const WAN = ['cloudflare', 'google', 'quad9'] as const
+const WAN = ['cloudflare', 'google', 'anchor3'] as const
 
 const PARAMS = { probeCycleSeconds: CYCLE_S, degradedLossPct: 20, wanTargets: WAN }
 
 /** One cycle: four targets, all clean except the given per-target loss. */
 function cycle(ts: number, lossByTarget: Partial<Record<string, number>> = {}) {
-  return ['gateway', 'cloudflare', 'google', 'quad9'].map((target) => {
+  return ['gateway', 'cloudflare', 'google', 'anchor3'].map((target) => {
     const lossPct = lossByTarget[target] ?? 0
     const received = Math.round(20 * (1 - lossPct / 100))
     return {
@@ -140,7 +140,7 @@ describe('rangeSummary — coverage', () => {
 describe('rangeSummary — degraded cycles', () => {
   test('the 12:41 case: 80% loss across all four targets with zero outage rows still counts', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { gateway: 80, cloudflare: 80, google: 80, quad9: 80 })])
+    seed(db, [cycle(T0, { gateway: 80, cloudflare: 80, google: 80, anchor3: 80 })])
 
     const summary = rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS })
     // Nothing reached zero replies, so the outage state machine wrote nothing.
@@ -152,7 +152,7 @@ describe('rangeSummary — degraded cycles', () => {
   test('every WAN anchor degraded is a degraded cycle even when the gateway is clean', () => {
     // The shape of a real line problem: the LAN is fine, the WAN is not.
     const db = createTestDb()
-    seed(db, [cycle(T0, { cloudflare: 60, google: 60, quad9: 60 })])
+    seed(db, [cycle(T0, { cloudflare: 60, google: 60, anchor3: 60 })])
 
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(1)
   })
@@ -176,11 +176,11 @@ describe('rangeSummary — degraded cycles', () => {
       expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(0)
     })
 
-    test('quad9 deprioritising ICMP for an hour degrades nothing', () => {
+    test('anchor3 deprioritising ICMP for an hour degrades nothing', () => {
       const db = createTestDb()
       seed(
         db,
-        Array.from({ length: 20 }, (_, i) => cycle(T0 + i * CYCLE_MS, { quad9: 100 })),
+        Array.from({ length: 20 }, (_, i) => cycle(T0 + i * CYCLE_MS, { anchor3: 100 })),
       )
 
       expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(0)
@@ -197,7 +197,7 @@ describe('rangeSummary — degraded cycles', () => {
 
   test('a clean gateway alongside degraded anchors does not veto the count either', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { gateway: 0, cloudflare: 30, google: 30, quad9: 30 })])
+    seed(db, [cycle(T0, { gateway: 0, cloudflare: 30, google: 30, anchor3: 30 })])
 
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(1)
   })
@@ -205,8 +205,8 @@ describe('rangeSummary — degraded cycles', () => {
   test('loss below the threshold is not degradation', () => {
     const db = createTestDb()
     seed(db, [
-      cycle(T0, { cloudflare: 5, google: 5, quad9: 5 }),
-      cycle(T0 + CYCLE_MS, { cloudflare: 15, google: 15, quad9: 15 }),
+      cycle(T0, { cloudflare: 5, google: 5, anchor3: 5 }),
+      cycle(T0 + CYCLE_MS, { cloudflare: 15, google: 15, anchor3: 15 }),
     ])
 
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(0)
@@ -214,10 +214,10 @@ describe('rangeSummary — degraded cycles', () => {
 
   test('the threshold is inclusive, and the weakest anchor decides', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { cloudflare: 20, google: 20, quad9: 20 })])
+    seed(db, [cycle(T0, { cloudflare: 20, google: 20, anchor3: 20 })])
     // One anchor a hair under the threshold means the cycle is not degraded:
     // something still got through on a path that was fine.
-    seed(db, [cycle(T0 + CYCLE_MS, { cloudflare: 20, google: 20, quad9: 19 })])
+    seed(db, [cycle(T0 + CYCLE_MS, { cloudflare: 20, google: 20, anchor3: 19 })])
 
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(1)
   })
@@ -225,8 +225,8 @@ describe('rangeSummary — degraded cycles', () => {
   test('cycles inside a materialised outage are not double-counted as degradation', () => {
     const db = createTestDb()
     seed(db, [
-      cycle(T0, { gateway: 100, cloudflare: 100, google: 100, quad9: 100 }),
-      cycle(T0 + CYCLE_MS, { cloudflare: 60, google: 60, quad9: 60 }),
+      cycle(T0, { gateway: 100, cloudflare: 100, google: 100, anchor3: 100 }),
+      cycle(T0 + CYCLE_MS, { cloudflare: 60, google: 60, anchor3: 60 }),
     ])
     db.insert(outage)
       .values({
@@ -247,8 +247,8 @@ describe('rangeSummary — degraded cycles', () => {
   test('the recovery cycle (ended_at, the first up cycle) is outside the outage', () => {
     const db = createTestDb()
     seed(db, [
-      cycle(T0, { gateway: 100, cloudflare: 100, google: 100, quad9: 100 }),
-      cycle(T0 + CYCLE_MS, { cloudflare: 60, google: 60, quad9: 60 }),
+      cycle(T0, { gateway: 100, cloudflare: 100, google: 100, anchor3: 100 }),
+      cycle(T0 + CYCLE_MS, { cloudflare: 60, google: 60, anchor3: 60 }),
     ])
     db.insert(outage)
       .values({
@@ -266,7 +266,7 @@ describe('rangeSummary — degraded cycles', () => {
 
   test('an ongoing outage (ended_at null) still covers its cycles', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { gateway: 100, cloudflare: 100, google: 100, quad9: 100 })])
+    seed(db, [cycle(T0, { gateway: 100, cloudflare: 100, google: 100, anchor3: 100 })])
     db.insert(outage).values({ scope: 'wan', startedAt: T0, cycles: 1, evidence: '[]' }).run()
 
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(0)
@@ -274,7 +274,7 @@ describe('rangeSummary — degraded cycles', () => {
 
   test('the threshold is configurable and changes the count', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { cloudflare: 10, google: 10, quad9: 10 })])
+    seed(db, [cycle(T0, { cloudflare: 10, google: 10, anchor3: 10 })])
 
     expect(
       rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS, degradedLossPct: 5 })
@@ -288,9 +288,9 @@ describe('rangeSummary — degraded cycles', () => {
 
   test('scope comes from the caller, not from the target name', () => {
     const db = createTestDb()
-    seed(db, [cycle(T0, { cloudflare: 80, google: 80, quad9: 0 })])
+    seed(db, [cycle(T0, { cloudflare: 80, google: 80, anchor3: 0 })])
 
-    // Same rows, two different WAN sets: with quad9 an anchor the cycle is
+    // Same rows, two different WAN sets: with anchor3 an anchor the cycle is
     // clean, without it every anchor is degraded. Nothing about the names
     // changed — only the scope the caller declared.
     expect(rangeSummary(db, { ...PARAMS, from: T0, to: T0 + HOUR_MS }).degradedCycles).toBe(0)
@@ -307,9 +307,9 @@ describe('rangeSummary — degraded cycles', () => {
   test('without a WAN target list it falls back to the strictest rule: every target degraded', () => {
     const db = createTestDb()
     // All four degraded — countable under either rule.
-    seed(db, [cycle(T0, { gateway: 40, cloudflare: 40, google: 40, quad9: 40 })])
+    seed(db, [cycle(T0, { gateway: 40, cloudflare: 40, google: 40, anchor3: 40 })])
     // Anchors only. The fallback cannot tell the gateway apart, so it under-counts.
-    seed(db, [cycle(T0 + CYCLE_MS, { cloudflare: 40, google: 40, quad9: 40 })])
+    seed(db, [cycle(T0 + CYCLE_MS, { cloudflare: 40, google: 40, anchor3: 40 })])
 
     const noScope = rangeSummary(db, {
       probeCycleSeconds: CYCLE_S,

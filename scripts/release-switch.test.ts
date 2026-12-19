@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  HOMEBREW_BUN,
+  bunForPlist,
   databaseOfPlist,
   releasesToPrune,
   switchRelease,
@@ -157,4 +159,15 @@ describe('plist reading', () => {
 
 test('pruning keeps only what it is told to keep', () => {
   expect(releasesToPrune(['a', 'b', 'c', '.tmp-d'], ['c', 'b'])).toEqual(['a', '.tmp-d'])
+})
+
+describe('bun a plist names', () => {
+  test('Homebrew bun wins over the bun on PATH', () => {
+    expect(bunForPlist(() => true, '/Users/x/.bun/bin/bun', '/usr/bin/bun')).toBe(HOMEBREW_BUN)
+  })
+
+  test('without Homebrew, the bun on PATH, then this process', () => {
+    expect(bunForPlist(() => false, '/usr/local/bin/bun', '/x/bun')).toBe('/usr/local/bin/bun')
+    expect(bunForPlist(() => false, null, '/x/bun')).toBe('/x/bun')
+  })
 })

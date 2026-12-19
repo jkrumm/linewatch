@@ -27,6 +27,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  bunForPlist,
   databaseOfPlist,
   releasesToPrune,
   switchRelease,
@@ -90,7 +91,7 @@ function buildRelease(repo: string, sha: string): string {
 }
 
 function renderPlist(releaseDir: string, sha: string): string {
-  const bun = Bun.which('bun') ?? process.execPath
+  const bun = bunForPlist(existsSync, Bun.which('bun'), process.execPath)
   const template = readFileSync(join(releaseDir, 'collector', `${LABEL}.plist.template`), 'utf-8')
   const plist = template
     .replaceAll('__BUN__', bun)

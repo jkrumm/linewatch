@@ -23,9 +23,9 @@
 # (+2m48s after boot on 2026-08-01, +3m06s/+3m42s observed for agent-gateway) rather
 # than at RunAtLoad. The enable call is kept as cheap idempotent insurance.
 #
-# LINEWATCH_BUN is set by the plist (rendered from `command -v bun` by the
-# Makefile) so bun's location stays resolved in one place rather than hardcoded
-# here.
+# LINEWATCH_BUN is set by the plist (rendered by the Makefile and scripts/deploy.ts)
+# to /opt/homebrew/bin/bun when it is installed, else the bun on PATH. The baked path
+# does not depend on the PATH of the shell that ran the install.
 set -euo pipefail
 
 BUN="${LINEWATCH_BUN:-}"

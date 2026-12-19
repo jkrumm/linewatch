@@ -131,3 +131,20 @@ export async function switchRelease(
 export function releasesToPrune(entries: string[], keep: string[]): string[] {
   return entries.filter((entry) => !keep.includes(entry))
 }
+
+/** Homebrew's bun: the binary every linewatch plist runs, whatever PATH the install ran under. */
+export const HOMEBREW_BUN = '/opt/homebrew/bin/bun'
+
+/**
+ * The bun a plist names. Homebrew's when it is installed; else the bun on PATH; else this process's.
+ * PATH alone is wrong: an install bakes the first `bun` its shell finds, and a factory lead's PATH
+ * finds ~/.bun/bin/bun first.
+ */
+export function bunForPlist(
+  exists: (path: string) => boolean,
+  onPath: string | null,
+  self: string,
+): string {
+  if (exists(HOMEBREW_BUN)) return HOMEBREW_BUN
+  return onPath ?? self
+}

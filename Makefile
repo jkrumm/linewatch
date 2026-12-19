@@ -113,7 +113,8 @@ WATCHDOG_URL_FILE := $(KUMA_URL_DIR)/linewatch-watchdog-push-url
 define install_agent
 	@command -v bun >/dev/null 2>&1 || { echo "  ✗ bun not installed — run: brew bundle install"; exit 1; }
 	@mkdir -p "$(LAUNCHAGENTS)" "$(LOG_DIR)"
-	@BUN_BIN=$$(command -v bun); \
+	@: "Homebrew's bun when installed, whatever PATH the install runs under; else PATH."; \
+	BUN_BIN=$$(if [ -x /opt/homebrew/bin/bun ]; then echo /opt/homebrew/bin/bun; else command -v bun; fi); \
 	TMP=$$(mktemp); \
 	sed -e "s|__BUN__|$$BUN_BIN|g" \
 		-e "s|__BUN_DIR__|$$(dirname "$$BUN_BIN")|g" \

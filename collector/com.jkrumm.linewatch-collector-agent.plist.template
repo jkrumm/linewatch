@@ -16,6 +16,11 @@
   <key>WorkingDirectory</key><string>__REPO_DIR__</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <!-- Without a ProcessType launchd throttles the job, and macOS stretches the
+       200 ms send timer of every ping it spawns: a 20-packet run took 6.0-6.5 s
+       here against 3.9 s from a shell (measured 2026-12-19), half a second
+       under the 7 s deadline. Interactive lifts the limits. -->
+  <key>ProcessType</key><string>Interactive</string>
   <!-- PATH is load-bearing, not cosmetic: launchd starts this agent with no
        shell profile at all, so an unqualified `ping` or `bun` inside
        probe.ts's Bun.spawn calls would fail to resolve. Includes /sbin,

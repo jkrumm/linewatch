@@ -62,7 +62,7 @@ call in either pusher needs its own deadline.
 `pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline` (with `seen`, `received` and the last 300 characters
 of its output). The probe measures it from the lines it printed (`parsePartialPingOutput`: replies,
 `Request timeout` lines, `sent` = sequence numbers seen) when at least 5 were seen, else the target is
-unmeasured; a run over 5 s of wall time logs `ping.slow`. The watchdog's killed pings are still never parsed.
+unmeasured; a run over 5 s of wall time logs `ping.slow`. The collector's plist sets `ProcessType Interactive`: unset, launchd's throttling stretched every 20-packet ping from 3.9 s to 6.0-6.5 s (2026-12-19), half a second under the deadline. The watchdog's killed pings are still never parsed.
 The probe and watchdog pings run with `-n`. Each cycle runs under `withDeadline` at one probe interval
 (`collector/probe-deadline.ts`); a cycle past it is logged `cycle.deadline`, its signal is aborted, and
 it stands down before touching the link sampler, so the next interval runs. `spawnBounded` is tested with

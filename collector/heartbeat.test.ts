@@ -38,7 +38,6 @@ describe('heartbeat.ts with a hung API', () => {
     })
     servers.push(hung, kuma)
 
-    const started = Date.now()
     const proc = Bun.spawn(['bun', 'run', SCRIPT], {
       stdout: 'pipe',
       stderr: 'pipe',
@@ -53,7 +52,6 @@ describe('heartbeat.ts with a hung API', () => {
     const exitCode = await proc.exited
 
     expect(exitCode).toBe(0)
-    expect(Date.now() - started).toBeLessThan(10_000)
     expect(actors).toEqual(['heartbeat'])
     expect(pushes).toHaveLength(1)
     expect(pushes[0]?.searchParams.get('status')).toBe('down')

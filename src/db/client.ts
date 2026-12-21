@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import { openSqlite } from 'basalt-server/sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
@@ -127,12 +127,11 @@ if (dbDir !== '.' && !existsSync(dbDir)) {
   mkdirSync(dbDir, { recursive: true })
 }
 
-const sqlite = new Database(config.dbPath, { create: true })
-// WAL lets the API (writer) and any concurrent read (e.g. a long bucketed
-// query) proceed without blocking each other; busy_timeout absorbs the brief
-// lock windows WAL still has instead of surfacing SQLITE_BUSY to a caller.
-sqlite.exec('PRAGMA journal_mode = WAL')
-sqlite.exec('PRAGMA busy_timeout = 5000')
+// WAL (set by openSqlite) lets the API (writer) and any concurrent read (e.g. a long
+// bucketed query) proceed without blocking each other; the busy timeout absorbs the
+// brief lock windows WAL still has instead of surfacing SQLITE_BUSY to a caller.
+// Foreign keys stay off as they always were: a migration that rebuilds a table relies on it.
+const sqlite = openSqlite(config.dbPath, { busyTimeoutMs: 5000, foreignKeys: false })
 
 export const db = drizzle(sqlite, { schema })
 

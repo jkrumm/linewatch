@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import { openSqlite } from 'basalt-server/sqlite'
 import { drizzle, type BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import * as schema from './schema.js'
 import { runHeavyRead, type WorkerRequest, type WorkerResponse } from './heavy-reads.js'
@@ -18,8 +18,7 @@ function reply(message: WorkerResponse): void {
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const message = event.data
   if (message.type === 'init') {
-    const sqlite = new Database(message.dbPath, { readonly: true })
-    sqlite.exec('PRAGMA busy_timeout = 5000')
+    const sqlite = openSqlite(message.dbPath, { busyTimeoutMs: 5000, readonly: true })
     db = drizzle(sqlite, { schema })
     return
   }

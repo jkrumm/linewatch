@@ -17,10 +17,11 @@ concurrency:
 
 jobs:
   # Hosted ubuntu, not macos-26: a hosted macOS runner queued 3.6 min to 5 h before a 17-31 s job
-  # (7 of 12 runs, audit of 2026-12-21), and the suite no longer needs one. Every macOS tool the
-  # collector shells out to (`route`, `ifconfig`, `netstat`, `networksetup`, `ipconfig`) is behind an
-  # injected runner in the tests, which parse verbatim fixtures. The hosted runner is allowed
-  # because the repo is public; never `runs-on: [self-hosted, ...]` here (a fork PR would run on it).
+  # (7 of 12 runs, audit of 2026-12-21), and the suite no longer needs one. The macOS tools the
+  # collector shells out to (`route`, `ifconfig`, `netstat`, `networksetup`, `ipconfig`, `system_profiler`,
+  # `ping`) are injected or PATH-stubbed in the tests, which parse verbatim fixtures. The hosted runner is allowed
+  # because the repo is public; a new test that runs one of those for real fails here. Never
+  # `runs-on: [self-hosted, ...]` here (a fork PR would run on it).
   # What only the mini can prove, the real commands and the launchd jobs, stays `make verify` and
   # `make deploy` there.
   api:

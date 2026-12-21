@@ -8,6 +8,8 @@ deploy:
   hold: 0m # `make deploy` returns only after the new release serves, so nothing is left to wait out
 ship:
   - { via: push }
+# The one workflow, named so land and the merge guard wait for the run of this file (hosted ubuntu; .github/workflows/check.yml).
+ciWorkflow: check.yml
 signals:
   github:
     author: jkrumm

@@ -1,7 +1,7 @@
 title: "The expired container rollback and the router spike leave the repo"
 kind: chore
 prio: 0
-after: [sw-lw-router-record]
+after: [sw-lw-router-record, sw-lw-ladder]
 paths:
   - "Makefile"
   - "Dockerfile"

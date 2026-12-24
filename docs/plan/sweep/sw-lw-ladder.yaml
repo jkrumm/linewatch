@@ -18,9 +18,9 @@ facts:
     collector/watchdog-ladder.ts:1218 (the exhausted branch), :1037 with :533-548 (cycle count), :824-839 and :1460-1473 (gateway reading). Dead: :352, :378, :478, :1022, :1049; collector/watchdog-report.ts:31-35.
     collector/watchdog-ladder.test.ts: about :2140-2260 walk from 0 s, none starts past exhaustion; :398-421 and :1588-1611 are the same builder; :566-600 and :620-646 are covered by the 180 s case.
   change: |-
-    With rung observe and an actionable class, decide the reconnect before escalating. Take the count from a fresh record that holds a fresh WAN anchor, else 0. Read the gateway as unknown when onHomeLine is 0. Delete the dead fields and the repeated cases.
+    A class outside ACTIONABLE never raises the stored rung (advance keeps it; today off_home_line climbs to reconnect at 180 s and to exhausted at 900 s). A reconnect held back only by what passes on its own (process_too_young, speedtest_running, human_quiet_period) does not raise it either and is decided again on the next tick. With rung observe and an actionable class, decide the reconnect before the exhausted branch; while it waits, the page to a human still goes out. Take the count from a fresh record that holds a fresh WAN anchor, else 0. Read the gateway as unknown when onHomeLine is 0. Delete the dead fields and the repeated cases.
   acceptance: |-
-    New walk tests: start at 1,000 s, more than 900 s of off_home_line followed by a dead WAN, a stale count, onHomeLine 0. The replays of 2026-11-22 and 2026-11-27 pass unchanged. docs/watchdog-spec.md says what changed. make check passes.
+    New walk tests: start at 1,000 s, start at 1,000 s with a process one tick old (the reconnect goes out before any reboot), a reconnect that stays blocked past 900 s still pages, more than 900 s of off_home_line followed by a dead WAN, a stale count, onHomeLine 0. The replays of 2026-11-22 and 2026-11-27 pass unchanged. docs/watchdog-spec.md says what changed. make check passes.
   decided: |-
     Reconnect first even in an old outage: the sweep's; it is what the spec promises.
   not: |-

@@ -1,0 +1,28 @@
+title: "The watchdog keeps its reconnect when one router read fails, and a long backlog cannot restart it"
+kind: bug
+prio: 20
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because the change sits in the live path that reconnects and reboots the home router"
+paths:
+  - "collector/watchdog.ts"
+  - "collector/vantage.ts"
+  - "src/services/router/actions.ts"
+  - "src/routes/router-actions.ts"
+  - "src/index.ts"
+facts:
+  why: |-
+    One failed GET /api/router on the tick that would authorise a reconnect turns it into a shadow one and uses up the rung; the next step is the reboot. A router login that fails before anything is sent is recorded as a failed action and counts towards the latch, two of which disarm the watchdog. Draining the notify backlog has no bound and saves no progress, so the 120 s tick deadline can restart the process on the same backlog. Found by reading; none was seen in the logs since 2026-12-14.
+  what: |-
+    Read at 3eca565. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    collector/watchdog.ts:384 and :778 (writeEnabled), :658-665 and :1082-1128 (notify drain, tick deadline), :696-708 (status mapping), :694 (5 s for a reconnect that makes several requests; the server side has Bun's 10 s idle default, src/index.ts), :348 (captureVantage without a report callback and with three commands whose output is thrown away), :796-799 (watchdog-status drains the live event spool), :155-188 (bare Number() on env).
+    src/services/router/actions.ts:207-221 and :340-343, src/routes/router-actions.ts:111-120.
+  change: |-
+    Keep the last writeEnabled that was read; a dead API and a 403 still send nothing and are recorded as not executed. Answer "refused" for a failure before the first write. Bound the drain per tick and save after each message. Give the reconnect 30 s on both sides. Pass the log to captureVantage and run only route and networksetup there. Read the numbers through positiveNumberFromEnv.
+  acceptance: |-
+    The drain, the status mapping and the capability cache are extracted functions with tests, one per fault above. A 500 after the write still counts. grep -c "ifconfig\|netstat" of the commands one watchdog tick starts is 0 (17,280 process starts a day fewer, by cadence). make check passes.
+  decided: |-
+    Caching the last read capability: the sweep's.
+  not: |-
+    Ladder timings, gates, budgets and the latch rule stay. A missing answer stays "unknown". on_home_line null is never read as 1 (row sh-vantage-timeout).

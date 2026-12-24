@@ -1,0 +1,24 @@
+title: "A failed router login, a resync and the running version reach the record"
+kind: bug
+prio: 20
+after: [sw-lw-watchdog-io]
+paths:
+  - "src/services/router"
+  - "src/index.ts"
+  - "src/services/service-start.ts"
+  - "collector/com.jkrumm.linewatch-app.plist.template"
+facts:
+  why: |-
+    A login that fails while the router answers is logged as "failed" and never written, though the docs promise a login_failed note. A line row without a showtime start hides a resync. Service starts always record version 0.1.0. The drain step that flushes telemetry is not the last one, so its result never arrives (20 drains, 0 records), and launchd kills a drain after 5 s where the code allows 20 s.
+  what: |-
+    Read at 3eca565. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    src/services/router/client.ts:249-268 and scheduler.ts:226-240; src/services/router/poll.ts:275-286; scheduler.ts:214 (prints 8 reads, the plan has 9 at poll.ts:81-91); src/index.ts:54 with src/services/service-start.ts:24; src/index.ts:12-74 (the telemetry flush is registered at :74, after every boot step and without {last: true}, so a failed boot is never sent either); the app's plist template (no ExitTimeOut).
+    Dead: derive.ts:94-116, parse.ts:370-386 and poll.ts:604-630 (port links from before hostLink); config.ts:46 and :153; client.ts:127-152 (fields nobody reads).
+  change: |-
+    Throw RouterLoginError for a router that answers and refuses, and map it to login_failed. Compare with the last row that has a showtime start. Pass config.sha. Register the flush directly under the telemetry boot step with {last: true}, as the package template does, and add ExitTimeOut 30. Print the real number of reads. Delete the dead branches.
+  acceptance: |-
+    One test per fault, and tests for the client's read path: no session, an unreadable body, 401, the 9003 fallback, redacted rows. After the deploy, launchctl print shows exit timeout = 30 and /health the sha that the service_start event carries. make check passes.
+  decided: |-
+    30 s, as the other servers have: the sweep's.
+  not: |-
+    No password or login body reaches a log. The poll cadence and the write path stay.

@@ -1,0 +1,27 @@
+title: "The reboot is never reached before a reconnect was offered"
+kind: bug
+prio: 20
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because it changes the decision ladder that reboots the home router"
+after: [sw-lw-watchdog-io]
+paths:
+  - "collector/watchdog-ladder.ts"
+  - "collector/watchdog-ladder.test.ts"
+  - "docs/watchdog-spec.md"
+facts:
+  why: |-
+    A ladder first opened when the outage is already older than 900 s goes to "exhausted" and can reboot without a reconnect, against its own comment. A stale record's cycle count can satisfy the reconnect gate. A mini on another uplink is recorded as an external router restart. Static traces, not seen live.
+  what: |-
+    Read at 3eca565. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
+    collector/watchdog-ladder.ts:1218 (the exhausted branch), :1037 with :533-548 (cycle count), :824-839 and :1460-1473 (gateway reading). Dead: :352, :378, :478, :1022, :1049; collector/watchdog-report.ts:31-35.
+    collector/watchdog-ladder.test.ts: about :2140-2260 walk from 0 s, none starts past exhaustion; :398-421 and :1588-1611 are the same builder; :566-600 and :620-646 are covered by the 180 s case.
+  change: |-
+    With rung observe and an actionable class, decide the reconnect before escalating. Take the count from a fresh record that holds a fresh WAN anchor, else 0. Read the gateway as unknown when onHomeLine is 0. Delete the dead fields and the repeated cases.
+  acceptance: |-
+    New walk tests: start at 1,000 s, more than 900 s of off_home_line followed by a dead WAN, a stale count, onHomeLine 0. The replays of 2026-11-22 and 2026-11-27 pass unchanged. docs/watchdog-spec.md says what changed. make check passes.
+  decided: |-
+    Reconnect first even in an old outage: the sweep's; it is what the spec promises.
+  not: |-
+    Announce lead, minimum intervals, latch and the class of a null vantage stay. Whether announcedAt should expire is the owner's question.

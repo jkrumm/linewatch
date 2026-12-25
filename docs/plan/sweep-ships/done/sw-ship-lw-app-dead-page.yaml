@@ -4,6 +4,8 @@ prio: 35
 paths:
   - collector/watchdog-ladder.ts
   - collector/watchdog-ladder.test.ts
+issue: 11185
+outcome: done
 facts:
   why: |-
     44549d0b5 (row sw-lw-ladder) puts an unsent reconnect back and offers it again every 90 s. With the app dead throughout, nothing blocks it, so past 900 s the branch for a waiting reconnect returns it each time and the page to a human never goes out. A walk of 3,600 s gives 38 reconnects and no escalation; the version before gave one at 930 s. docs/watchdog-spec.md says the page goes out while the reconnect waits.

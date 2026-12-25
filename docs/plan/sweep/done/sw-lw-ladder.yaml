@@ -5,7 +5,7 @@ seat:
   tier: opus
   effort: medium
   why: "Seat: opus because it changes the decision ladder that reboots the home router"
-after: [sw-lw-watchdog-io]
+after: [ sw-lw-watchdog-io ]
 paths:
   - "collector/watchdog-ladder.ts"
   - "collector/watchdog-ladder.test.ts"
@@ -13,6 +13,8 @@ paths:
   - "collector/watchdog.ts"
   - "collector/watchdog-io.ts"
   - "docs/watchdog-spec.md"
+issue: 10990
+outcome: done
 facts:
   why: |-
     A ladder first opened when the outage is already older than 900 s goes to "exhausted" and can reboot without a reconnect, against its own comment. A stale record's cycle count can satisfy the reconnect gate. A mini on another uplink is recorded as an external router restart. Static traces, not seen live.

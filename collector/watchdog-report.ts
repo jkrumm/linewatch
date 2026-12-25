@@ -11,7 +11,12 @@
  */
 
 import { ACTOR_HEADER } from '../src/lib/actor.js'
-import type { Ledger, LedgerOutcome } from './watchdog-ladder.js'
+import {
+  ladderEscalationTs,
+  type LadderOutcome,
+  type Ledger,
+  type LedgerOutcome,
+} from './watchdog-ladder.js'
 
 /**
  * Headers for a router action request. `x-linewatch-actor` is what makes the
@@ -108,9 +113,7 @@ export function escalationStands(
   ledger: Pick<Ledger, 'ladder' | 'lastEscalationTs'>,
   disarmed: boolean,
 ): boolean {
-  const { t0 } = ledger.ladder
-  const { lastEscalationTs } = ledger
-  return !disarmed && t0 !== null && lastEscalationTs !== null && lastEscalationTs >= t0
+  return !disarmed && ladderEscalationTs(ledger) !== null
 }
 
 /**
@@ -192,4 +195,32 @@ export function notificationMessage(subject: NotificationSubject): string {
     0,
     240,
   )
+}
+
+/** One push to the watchdog's monitor, from the tick's decision and the ledger after it. */
+export function watchdogNotification({
+  outcome,
+  ledger,
+  armed,
+  disarmed,
+}: {
+  outcome: Pick<LadderOutcome, 'state' | 'outageClass' | 'action' | 'note' | 'disagreement'>
+  ledger: Ledger
+  armed: boolean
+  disarmed: boolean
+}): { status: 'up' | 'down'; msg: string } {
+  const subject: NotificationSubject = {
+    state: outcome.state,
+    outageClass: outcome.outageClass,
+    action: outcome.action,
+    note: outcome.note,
+    armed,
+    consecutiveActions: ledger.consecutiveActions,
+    // From the ledger, so both hold for as long as the ladder is open and survive a
+    // restart: a refused rung is down until something answers it.
+    fault: actionFault(ledger),
+    escalated: escalationStands(ledger, disarmed),
+    sourcesDisagree: outcome.disagreement.active,
+  }
+  return { status: notificationStatus(subject), msg: notificationMessage(subject) }
 }

@@ -873,6 +873,18 @@ export function attribute(ledger: Ledger): {
   return { endedBy: 'self', externalAt: null }
 }
 
+/**
+ * When the open ladder last called for a human, or null. An escalation older than `t0`
+ * belongs to an earlier ladder.
+ */
+export function ladderEscalationTs(
+  ledger: Pick<Ledger, 'ladder' | 'lastEscalationTs'>,
+): number | null {
+  const { t0 } = ledger.ladder
+  const ts = ledger.lastEscalationTs
+  return t0 !== null && ts !== null && ts >= t0 ? ts : null
+}
+
 function summarize(ledger: Ledger, now: number): OutageSummary | null {
   const { t0, outageKey } = ledger.ladder
   if (t0 === null || outageKey === null) return null
@@ -886,11 +898,12 @@ function summarize(ledger: Ledger, now: number): OutageSummary | null {
       atS: Math.floor((action.ts - t0) / 1000),
       outcome: action.outcome,
     }))
-  if (ledger.lastEscalationTs !== null && ledger.lastEscalationTs >= t0) {
+  const escalatedAt = ladderEscalationTs(ledger)
+  if (escalatedAt !== null) {
     rungs.push({
       rung: 'escalate',
-      ts: ledger.lastEscalationTs,
-      atS: Math.floor((ledger.lastEscalationTs - t0) / 1000),
+      ts: escalatedAt,
+      atS: Math.floor((escalatedAt - t0) / 1000),
       outcome: 'escalated',
     })
   }

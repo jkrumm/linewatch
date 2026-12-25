@@ -21,6 +21,7 @@ import {
   actionRequestHeaders,
   escalationStands,
   readRequestHeaders,
+  watchdogNotification,
   ledgerOutcome,
   notificationMessage,
   notificationStatus,
@@ -2860,12 +2861,9 @@ describe('a ladder that opened while the home line was not measured', () => {
 
 /** The monitor notifies only after several downs in a row, so one down tick tells nobody. */
 describe('a call for a human lasts until the outage ends', () => {
-  const status = (tick: Tick, disarmed: boolean) =>
-    notificationStatus({
-      state: tick.out.state,
-      action: tick.out.action,
-      escalated: escalationStands(tick.ledger, disarmed),
-    })
+  /** What the runner pushes for this tick. */
+  const push = (tick: Tick, disarmed: boolean) =>
+    watchdogNotification({ outcome: tick.out, ledger: tick.ledger, armed: true, disarmed })
 
   test.each([
     ['a reconnect that was never sent', true],
@@ -2886,11 +2884,13 @@ describe('a call for a human lasts until the outage ends', () => {
 
     for (const tick of ticks) {
       const standing = tick.atS >= pagedAt && tick.atS < closedAt
-      expect([tick.atS, status(tick, false)]).toEqual([tick.atS, standing ? 'down' : 'up'])
+      const { status, msg } = push(tick, false)
+      expect([tick.atS, status]).toEqual([tick.atS, standing ? 'down' : 'up'])
+      expect([tick.atS, msg.startsWith('needs a human · ')]).toEqual([tick.atS, standing])
     }
     // The disarm file there: a human has it. The tick that escalated was decided without it.
     for (const tick of ticks.filter((other) => other.atS > pagedAt)) {
-      expect([tick.atS, status(tick, true)]).toEqual([tick.atS, 'up'])
+      expect([tick.atS, push(tick, true).status]).toEqual([tick.atS, 'up'])
     }
   })
 

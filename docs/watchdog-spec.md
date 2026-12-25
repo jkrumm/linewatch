@@ -504,15 +504,15 @@ removed during the same outage.
 An app that stays dead leaves every reconnect unsent. Past 900 s that pages once per `escalationQuietS` with the blocker
 `reconnect_unsent`; the page takes one tick, the retries go on and the rung stays at `observe`.
 
+A 403 and a refusal by the router still count as attempts. A ledger with no stored class is never restarted. The walks are in
+`collector/watchdog-ladder.test.ts`.
+
 ### A call for a human lasts until the outage ends, 2026-12-25
 
 The `escalate` action lasts one tick, and the watchdog's monitor notifies only after several downs in a row, so the
 next `up` push took the call back. The monitor now reads `down` while the ladder that escalated is open
 (`lastEscalationTs` at or after `t0`, `escalationStands`), and `up` with the disarm file there. Rungs, gates and
 `escalationQuietS` are unchanged.
-
-A 403 and a refusal by the router still count as attempts. A ledger with no stored class is never restarted. The walks are in
-`collector/watchdog-ladder.test.ts`.
 
 ### Conditions for arming, as measured
 

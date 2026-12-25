@@ -89,15 +89,12 @@ import {
   type WatchdogPolicy,
 } from './watchdog-ladder.js'
 import {
-  actionFault,
   actionRequestHeaders,
-  escalationStands,
   readRequestHeaders,
   eventKindFor,
   ledgerOutcome,
   markDelay,
-  notificationMessage,
-  notificationStatus,
+  watchdogNotification,
 } from './watchdog-report.js'
 import {
   DEFAULT_DISARM_PATH,
@@ -642,29 +639,13 @@ async function notify(
   if (!force && now - lastNotifyAt < config.notifyIntervalMs) return
   lastNotifyAt = now
 
-  // From the ledger, so it holds for as long as the ladder is open and survives
-  // a restart: a refused rung is down until something answers it.
-  const fault = actionFault(ledger)
-  const escalated = escalationStands(ledger, isDisarmed(config.disarmPath))
   const notification: Notification = {
     ts: now,
-    status: notificationStatus({
-      state: outcome.state,
-      action: outcome.action,
-      fault,
-      sourcesDisagree: outcome.disagreement.active,
-      escalated,
-    }),
-    msg: notificationMessage({
-      state: outcome.state,
-      outageClass: outcome.outageClass,
-      action: outcome.action,
-      note: outcome.note,
+    ...watchdogNotification({
+      outcome,
+      ledger,
       armed: policy.armed,
-      consecutiveActions: ledger.consecutiveActions,
-      fault,
-      sourcesDisagree: outcome.disagreement.active,
-      escalated,
+      disarmed: isDisarmed(config.disarmPath),
     }),
   }
 

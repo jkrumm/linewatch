@@ -6,6 +6,8 @@ paths:
   - collector/watchdog.ts
   - collector/watchdog-report.test.ts
   - docs/watchdog-spec.md
+issue: 11211
+outcome: done
 facts:
   why: |-
     An escalation is reported as down for one tick, and the next push says up again. The monitor needs three downs in a row before it notifies, so nobody is told. Since 8e12a91a8 (row sw-ship-lw-app-dead-page) the ladder does escalate with a dead app, and the call still ends there. The ordinary escalation has the same weakness.

@@ -5,6 +5,8 @@ paths:
   - collector/watchdog.ts
   - collector/watchdog-io.ts
   - docs/watchdog-spec.md
+issue: 11247
+outcome: done
 facts:
   why: |-
     e1fcb083f (row sw-ship-lw-page-stands) keeps the call for a human standing until the outage ends. Downs that could not be sent are spooled, one a minute. After the line is back each round sends 20 of them and then the live "up", so the monitor turns down and up again each minute: a replay gives 2 alerts after 45 minutes of outage, 5 after 120 and 14 after 284. The row expected one.

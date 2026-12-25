@@ -368,6 +368,11 @@ export interface Ledger {
      */
     gatewayLostAt?: number | null
     externalRestartAt?: number | null
+    /**
+     * A reconnect of this ladder was authorised and never left, the app not listening.
+     * Past `exhaustAtS` that owes a human a page. Optional for the same reason.
+     */
+    reconnectUnsent?: boolean
   }
   actions: LedgerAction[]
   pending: {
@@ -1224,12 +1229,19 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
     // while it waits the page goes out once per quiet period without ending the wait.
     if (ledger.ladder.rung === 'observe' && ACTIONABLE.has(outageClass)) {
       const reconnect = decision('reconnect', [...shared, ...reconnectBlockers(input)])
-      if (reconnect.blockedBy.length === 0 || quiet || input.disarmed) return reconnect
+      // Tried and never sent pages like a blocked one, or an app that stays dead keeps
+      // the ladder retrying in silence. The page takes the tick and carries a blocker of
+      // its own: an empty `blockedBy` would read as a sent reconnect and raise the rung.
+      const unsent = reconnect.blockedBy.length === 0 && ledger.ladder.reconnectUnsent === true
+      if (quiet || input.disarmed || (reconnect.blockedBy.length === 0 && !unsent)) return reconnect
+      const blockedBy = unsent ? ['reconnect_unsent'] : reconnect.blockedBy
       return {
         ...reconnect,
         state: 'exhausted',
         action: 'escalate',
-        note: `down ${downForS}s, reconnect still blocked by ${reconnect.blockedBy.join(', ')} — escalating to a human`,
+        shadow: false,
+        blockedBy,
+        note: `down ${downForS}s, reconnect still blocked by ${blockedBy.join(', ')} — escalating to a human`,
       }
     }
 
@@ -1688,7 +1700,7 @@ export function releaseUnsent(ledger: Ledger): Ledger {
     ...ledger,
     pending: null,
     consecutiveActions: Math.max(0, ledger.consecutiveActions - 1),
-    ladder: reconnectUnsent ? { ...ladder, rung: 'observe' } : ladder,
+    ladder: reconnectUnsent ? { ...ladder, rung: 'observe', reconnectUnsent: true } : ladder,
   }
 }
 

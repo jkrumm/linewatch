@@ -47,7 +47,8 @@ changes (§6), and never authorises a rung.
 
 **No reboot before a reconnect was offered.** The stored rung leaves `observe` only when the reconnect was sent, suppressed
 in shadow mode, or held by a switch or a budget (`RECONNECT_HELD_BY`); a blocker that can pass keeps it there, past 900 s too.
-An action the app was not listening for goes through `releaseUnsent`, not `recordOutcome`: it is no attempt (§6).
+An action the app was not listening for goes through `releaseUnsent`, not `recordOutcome`: it is no attempt (§6). Past 900 s an
+unsent reconnect pages with the blocker `reconnect_unsent`.
 
 **Both pushers are bounded; launchd never starts a second instance of a running
 job, so one hung call silences a monitor for good** (dotfiles hit a 28 h freeze,

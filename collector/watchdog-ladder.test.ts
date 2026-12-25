@@ -2706,6 +2706,29 @@ describe('the reconnect comes before the reboot, however the outage is met', () 
     ])
   })
 
+  test.each([
+    ['full_wan_down', wanDown],
+    [
+      'v4_only_down',
+      (now: number): Partial<LadderInput> => ({
+        record: null,
+        self: self({ probeTs: now, wanAnchors: ALL_WAN_DOWN }),
+      }),
+    ],
+  ] as const)('%s with the app dead for 1800s still pages a human once', (outageClass, down) => {
+    const ticks = walk({ untilS: 1_800, at: (_, now) => down(now), appDead: () => true })
+    expect(ticks[0]?.out.outageClass).toBe(outageClass)
+    const escalations = ticks.filter((tick) => tick.out.action === 'escalate')
+    expect(escalations).toHaveLength(1)
+    expect(escalations[0]?.out.blockedBy).toEqual(['reconnect_unsent'])
+    const pagedAt = escalations[0]!.atS
+    const sentAt = ticks.filter((tick) => tick.out.action === 'reconnect').map((tick) => tick.atS)
+    expect(sentAt.some((atS) => atS < pagedAt)).toBe(true)
+    expect(sentAt.some((atS) => atS > pagedAt)).toBe(true)
+    for (const tick of ticks) expect(['observe', 'reconnect']).toContain(tick.ledger.ladder.rung)
+    expect(ticks.at(-1)?.ledger.ladder.rung).toBe('observe')
+  })
+
   describe('the app is not listening when the reconnect is due', () => {
     /** No outage row, so T0 is the second tick and the reconnect comes due at 195s. */
     const v4Down = (now: number): Partial<LadderInput> => ({

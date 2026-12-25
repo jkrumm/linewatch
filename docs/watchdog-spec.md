@@ -495,6 +495,9 @@ removed during the same outage.
 | a ladder opened on `off_home_line` or `no_evidence`, then a confirmed WAN, gateway or carrier fault | the old T0 and class stayed: an hour away was paged as `down 3600s` and counted in the note | the ladder starts anew: class, T0, outage key, rung `observe`. T0 is the start of the open WAN outage, else now, never the gateway row's |
 | the app refuses the connection at the action (a deploy, a crash) | `not_executed` in the action history, so `reconnect_min_interval` blocked for an hour | `releaseUnsent`: no action row, the latch increment back, the rung back to `observe`; the settle window stands and the reconnect is tried again after it |
 
+An app that stays dead leaves every reconnect unsent. Past 900 s that pages once per `escalationQuietS` with the blocker
+`reconnect_unsent`; the page takes one tick, the retries go on and the rung stays at `observe`.
+
 A 403 and a refusal by the router still count as attempts. A ledger with no stored class is never restarted. The walks are in
 `collector/watchdog-ladder.test.ts`.
 

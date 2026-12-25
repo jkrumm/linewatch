@@ -205,8 +205,6 @@ export class LiveExecutor implements RouterActionExecutor {
   }
 
   private async doReconnect(): Promise<ActionResult> {
-    await this.client.startSession()
-
     // The pre-action snapshot is a precondition, not a nicety. It supplies the
     // stack and the verb, and it is the only record of what the connection
     // looked like before the action — which the action then destroys, since a
@@ -218,7 +216,9 @@ export class LiveExecutor implements RouterActionExecutor {
     // up, which is the wedge this rung exists for and refused it in 2 of 2 real
     // outages — `pickKnownWan` takes the one row that is, by name AND stack, the
     // connection the record last saw. Anything less exact is a refusal.
-    const rows = await this.client.read('DEV2_ADT_WAN', 'gl')
+    const snapshot = await this.readBeforeWrite()
+    if (snapshot.rows === null) return this.refused('reconnect', null, snapshot.reason)
+    const { rows } = snapshot
     let wan = parseLiveWan(rows)
     let selection = 'selected by connection status'
     if (wan === null) {
@@ -338,9 +338,9 @@ export class LiveExecutor implements RouterActionExecutor {
    * diagnosed the 2026-08-01 incident. Failing to read it means failing to act.
    */
   private async doReboot(): Promise<ActionResult> {
-    await this.client.startSession()
-
-    const rows = await this.client.read('DEV2_ADT_WAN', 'gl')
+    const snapshot = await this.readBeforeWrite()
+    if (snapshot.rows === null) return this.refused('reboot', null, snapshot.reason)
+    const { rows } = snapshot
     // Unlike `reconnect`, this needs no stack from the read — the device stack is
     // a constant — only the snapshot. A read that returned rows succeeded, and
     // every instance reporting disconnected is the wedged signature this action
@@ -405,6 +405,23 @@ export class LiveExecutor implements RouterActionExecutor {
         : rejected
           ? `reboot was rejected by the device (errorcode ${response.errorcode}, HTTP 200) — nothing rebooted`
           : `reboot sent but the answer is unreadable (errorcode ${response.errorcode ?? 'none'}, HTTP ${response.httpStatus ?? 'none'}) — only the probe record can say whether it happened`,
+    }
+  }
+
+  /**
+   * The login and the pre-action read. Neither writes, so a failure here is a
+   * refusal with its reason: thrown, it would reach the watchdog as a 500, which
+   * has to count as an action that may have touched the line.
+   */
+  private async readBeforeWrite(): Promise<
+    { rows: RouterRow[]; reason?: never } | { rows: null; reason: string }
+  > {
+    try {
+      await this.client.startSession()
+      return { rows: await this.client.read('DEV2_ADT_WAN', 'gl') }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return { rows: null, reason: `failed before the first write (${message}) — nothing was sent` }
     }
   }
 

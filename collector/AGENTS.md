@@ -56,7 +56,9 @@ URL (1) and crashes stay ordinary failures. The watchdog is a KeepAlive daemon, 
 jobrun's deadline does not fit: every `ping` goes through `spawnBounded`
 (`collector/bounded-spawn.ts`), and a tick past `LINEWATCH_WATCHDOG_TICK_DEADLINE_MS`
 pushes `down` to its own monitor and exits for KeepAlive to restart. A new external
-call in either pusher needs its own deadline.
+call in either pusher needs its own deadline, and the sum of a tick's bounds stays under that one:
+the action timeout and the per-tick drain bounds are in `collector/watchdog-io.ts`. A failed API read keeps
+the last capability and the last human intervention (`keepLastRead`), never a default.
 
 **The probe is bounded the same way.** Each `ping` runs under `spawnBounded` with
 `pingDeadlineMs` (count × interval + reply wait + 2 s); a killed ping is logged `ping.deadline` (with `seen`, `received` and the last 300 characters

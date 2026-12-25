@@ -52,6 +52,7 @@ import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawnBounded } from './bounded-spawn.js'
+import { positiveNumberFromEnv } from './env.js'
 import { DEFAULT_LOG_MAX_BYTES, rotateLogIfNeeded } from './log-rotate.js'
 import { parsePingOutput } from './ping-parser.js'
 import {
@@ -60,7 +61,17 @@ import {
   requestRouterPoll,
   wantsOnDemandPoll,
 } from './watchdog-poll-request.js'
-import { captureVantage } from './vantage.js'
+import {
+  ACTION_TIMEOUT_MS,
+  answerFromError,
+  answerFromStatus,
+  drainBacklog,
+  EVENT_DRAIN,
+  keepLastRead,
+  NOTIFY_DRAIN,
+  type ActionAnswer,
+} from './watchdog-io.js'
+import { createPathCapture } from './vantage.js'
 import {
   classify,
   decide,
@@ -80,7 +91,6 @@ import {
   actionFault,
   actionRequestHeaders,
   readRequestHeaders,
-  type ActionOutcome,
   eventKindFor,
   ledgerOutcome,
   markDelay,
@@ -152,8 +162,8 @@ const config = {
    */
   v6Target: process.env['LINEWATCH_WATCHDOG_V6_TARGET'] ?? '2606:4700:4700::1111',
   /** Three, not the collector's twenty: this runs every 15 s and only needs up-or-down. */
-  pingCount: Number(process.env['LINEWATCH_WATCHDOG_PING_COUNT'] ?? 3),
-  pingIntervalSeconds: Number(process.env['LINEWATCH_WATCHDOG_PING_INTERVAL_S'] ?? 0.2),
+  pingCount: positiveNumberFromEnv('LINEWATCH_WATCHDOG_PING_COUNT', 3),
+  pingIntervalSeconds: positiveNumberFromEnv('LINEWATCH_WATCHDOG_PING_INTERVAL_S', 0.2),
   ledgerPath: process.env['LINEWATCH_WATCHDOG_STATE_PATH'] ?? DEFAULT_LEDGER_PATH,
   disarmPath: process.env['LINEWATCH_WATCHDOG_DISARM_PATH'] ?? DEFAULT_DISARM_PATH,
   eventSpoolPath:
@@ -166,26 +176,27 @@ const config = {
     process.env['LINEWATCH_WATCHDOG_PUSH_URL_FILE'] ??
     join(homedir(), '.config', 'uptime-kuma', 'linewatch-watchdog-push-url'),
   /** Well inside the monitor's own interval, the same margin the line heartbeat keeps. */
-  notifyIntervalMs: Number(process.env['LINEWATCH_WATCHDOG_NOTIFY_MS'] ?? 60_000),
-  apiTimeoutMs: Number(process.env['LINEWATCH_WATCHDOG_API_TIMEOUT_MS'] ?? 5_000),
-  pushTimeoutMs: Number(process.env['LINEWATCH_WATCHDOG_PUSH_TIMEOUT_MS'] ?? 10_000),
+  notifyIntervalMs: positiveNumberFromEnv('LINEWATCH_WATCHDOG_NOTIFY_MS', 60_000),
+  apiTimeoutMs: positiveNumberFromEnv('LINEWATCH_WATCHDOG_API_TIMEOUT_MS', 5_000),
+  pushTimeoutMs: positiveNumberFromEnv('LINEWATCH_WATCHDOG_PUSH_TIMEOUT_MS', 10_000),
   /**
    * Hard cap on one `ping`/`ping6`. A healthy run takes pingCount × interval
    * (0.6 s); this is the wedged one, and it fails that probe as full loss
    * instead of holding the whole tick.
    */
-  pingTimeoutMs: Number(process.env['LINEWATCH_WATCHDOG_PING_TIMEOUT_MS'] ?? 8_000),
+  pingTimeoutMs: positiveNumberFromEnv('LINEWATCH_WATCHDOG_PING_TIMEOUT_MS', 8_000),
   /**
-   * Whole-tick deadline. The slowest legitimate tick ends in the 30 s reboot
-   * call plus a notify push; this sits well past it. Past it the tick is hung,
-   * and a hung tick is a watchdog that is silently absent: the process says so
-   * to its Kuma monitor and exits, and KeepAlive starts a fresh one.
+   * Whole-tick deadline. The slowest legitimate tick is a 30 s action plus
+   * the bounded drains of both spools (`watchdog-io.ts`); this sits past it.
+   * Past it the tick is hung, and a hung tick is a watchdog that is silently
+   * absent: the process says so to its Kuma monitor and exits, and KeepAlive
+   * starts a fresh one.
    */
-  tickDeadlineMs: Number(process.env['LINEWATCH_WATCHDOG_TICK_DEADLINE_MS'] ?? 120_000),
+  tickDeadlineMs: positiveNumberFromEnv('LINEWATCH_WATCHDOG_TICK_DEADLINE_MS', 120_000),
   logPath:
     process.env['LINEWATCH_WATCHDOG_LOG_PATH'] ??
     join(homedir(), 'Library', 'Logs', 'linewatch-watchdog.log'),
-  logMaxBytes: Number(process.env['LINEWATCH_WATCHDOG_LOG_MAX_BYTES'] ?? DEFAULT_LOG_MAX_BYTES),
+  logMaxBytes: positiveNumberFromEnv('LINEWATCH_WATCHDOG_LOG_MAX_BYTES', DEFAULT_LOG_MAX_BYTES),
   /** `make watchdog-status`: one tick, printed, nothing persisted and nothing pushed. */
   once: envFlag('LINEWATCH_WATCHDOG_ONCE'),
 }
@@ -287,6 +298,8 @@ async function fetchRecord(): Promise<RecordEvidence | null> {
   }
 }
 
+const capturePath = createPathCapture({ report: log })
+
 async function ping(addr: string, name: string, v6: boolean): Promise<AnchorState> {
   const binary = v6 ? 'ping6' : 'ping'
   const args = [
@@ -345,7 +358,7 @@ async function probeSelf(): Promise<SelfEvidence | null> {
     ping(gatewayTarget.addr, gatewayTarget.name, false),
     Promise.all(wanTargets.map((target) => ping(target.addr, target.name, false))),
     ping(config.v6Target, 'v6', true),
-    captureVantage({ expectedGateway: gatewayTarget.addr }),
+    capturePath(gatewayTarget.addr),
   ])
 
   return {
@@ -370,20 +383,23 @@ interface RouterPayload {
   } | null
 }
 
+const lastWriteEnabled = keepLastRead(false)
+
 /**
  * The carrier side. **It may veto or delay a rung; it may never permit one.**
  * The poller stores well under all of its due polls, so a ladder gated on fresh
  * carrier evidence would have been inert for the entire actionable window of
  * the one event this exists for. Silence here is not evidence of anything, and
- * a failed read returns null rather than a pessimistic reading.
+ * a failed read returns null rather than a pessimistic reading. The write
+ * capability is configuration, not evidence, so a failed read keeps the last one.
  */
 async function fetchCarrier(): Promise<{
   carrier: CarrierEvidence | null
   writeEnabled: boolean
 }> {
   const router = await getJson<RouterPayload>('/api/router')
-  if (router === null) return { carrier: null, writeEnabled: false }
-  const writeEnabled = router.writeEnabled
+  const writeEnabled = lastWriteEnabled(router === null ? null : { value: router.writeEnabled })
+  if (router === null) return { carrier: null, writeEnabled }
   if (router.line === null) return { carrier: null, writeEnabled }
   return {
     carrier: {
@@ -400,6 +416,10 @@ interface EventsPayload {
   events: Array<{ ts: number; kind: string; source: string | null }>
 }
 
+const lastHumanIntervention = keepLastRead<number | null>(null, (failing) =>
+  log(failing ? 'interventions.read_failed' : 'interventions.read_recovered'),
+)
+
 /**
  * The newest *human* intervention. A person who has told us they are working on
  * it gets a quiet period, and there is no other way to know: the router allows
@@ -408,15 +428,18 @@ interface EventsPayload {
  *
  * The watchdog's own interventions are excluded by `source`, or it would stand
  * itself down for half an hour after every action it took.
+ *
+ * A failed read keeps the last one: `decide()` compares it with `humanQuietS`, so
+ * it stops counting by itself once that has passed.
  */
 async function fetchLastHumanIntervention(now: number): Promise<number | null> {
   const from = now - policy.humanQuietS * 1000
   const payload = await getJson<EventsPayload>(`/api/events?kind=intervention&from=${from}`)
-  if (payload === null) return null
+  if (payload === null) return lastHumanIntervention(null)
   // `external` is the watchdog's own inference ("a router restart none of our
   // actions explain"), not a person saying they are at the box, so it must not
   // open a quiet period: the gates stay exactly as they were.
-  return newestHumanIntervention(payload.events)
+  return lastHumanIntervention({ value: newestHumanIntervention(payload.events) })
 }
 
 // ---------------------------------------------------------------------------
@@ -548,20 +571,20 @@ async function postEvent(entry: SpooledEvent): Promise<boolean> {
 /**
  * Drain the event spool against localhost — usually reachable during a WAN
  * outage, which is the whole reason this spool is separate from the
- * notification one. Stops at the first failure and keeps the remainder, so
- * nothing is dropped and order is preserved.
+ * notification one. Stops at the first failure or at its bound and keeps
+ * the remainder, so nothing is dropped and order is preserved.
  */
 async function drainEvents(): Promise<void> {
   const spooled = readSpool<SpooledEvent>(config.eventSpoolPath)
   if (spooled.length === 0) return
 
-  for (const [index, entry] of spooled.entries()) {
-    if (await postEvent(entry)) continue
-    rewriteSpool(config.eventSpoolPath, spooled.slice(index))
-    log('event.spool_retained', { remaining: spooled.length - index })
-    return
-  }
-  rewriteSpool(config.eventSpoolPath, [])
+  const { remaining } = await drainBacklog({
+    entries: spooled,
+    send: postEvent,
+    save: (rest) => rewriteSpool(config.eventSpoolPath, rest),
+    ...EVENT_DRAIN,
+  })
+  if (remaining > 0) log('event.spool_retained', { remaining })
 }
 
 function record(entry: SpooledEvent): void {
@@ -655,14 +678,19 @@ async function notify(
     return
   }
 
-  const backlog = readSpool<Notification>(config.notifySpoolPath)
-  for (const [index, pending] of backlog.entries()) {
-    if (await push(pushUrl, pending, now)) continue
-    rewriteSpool(config.notifySpoolPath, backlog.slice(index))
+  const drained = await drainBacklog({
+    entries: readSpool<Notification>(config.notifySpoolPath),
+    send: (pending) => push(pushUrl, pending, now),
+    save: (rest) => rewriteSpool(config.notifySpoolPath, rest),
+    ...NOTIFY_DRAIN,
+  })
+  if (drained.failed) {
     appendSpool(config.notifySpoolPath, notification, config.spoolMaxLines)
     return
   }
-  if (backlog.length > 0) rewriteSpool(config.notifySpoolPath, [])
+  // A drain that stopped at its bound still ends on the live message, so the
+  // monitor reads the current state while the backlog leaves over later ticks.
+  if (drained.remaining > 0) log('notify.spool_retained', { remaining: drained.remaining })
 
   if (!(await push(pushUrl, notification, now))) {
     if (!appendSpool(config.notifySpoolPath, notification, config.spoolMaxLines))
@@ -674,15 +702,7 @@ async function notify(
 // Acting
 // ---------------------------------------------------------------------------
 
-interface ActionAnswer {
-  ok: boolean
-  capability: 'live' | 'null'
-  outcome: ActionOutcome
-  detail: string
-  steps: unknown[]
-}
-
-async function perform(kind: 'reconnect' | 'reboot'): Promise<ActionAnswer | null> {
+async function perform(kind: 'reconnect' | 'reboot'): Promise<ActionAnswer> {
   try {
     const response = await fetch(`${config.apiUrl}/api/router/actions/${kind}`, {
       method: 'POST',
@@ -691,34 +711,12 @@ async function perform(kind: 'reconnect' | 'reboot'): Promise<ActionAnswer | nul
       headers: actionRequestHeaders(config.token),
       // A reboot kills the device mid-request by design, so this must be able
       // to return without an answer rather than hanging past the settle window.
-      signal: AbortSignal.timeout(kind === 'reboot' ? 30_000 : config.apiTimeoutMs),
+      signal: AbortSignal.timeout(ACTION_TIMEOUT_MS),
     })
-    if (!response.ok) {
-      // 403 is the capability switch, not a failure against the device. Calling
-      // it `failed` would count it against the latch, and two of them would
-      // self-disarm a watchdog that had never sent anything.
-      const outcome = response.status === 403 ? ('not_executed' as const) : ('failed' as const)
-      return {
-        ok: false,
-        capability: response.status === 403 ? 'null' : 'live',
-        outcome,
-        detail: `HTTP ${response.status}`,
-        steps: [],
-      }
-    }
+    if (!response.ok) return answerFromStatus(response.status)
     return (await response.json()) as ActionAnswer
   } catch (error) {
-    // No answer at all. For a reboot that is the expected shape of success; for
-    // a reconnect it is genuinely ambiguous. Either way the honest report is
-    // `unknown`, which counts against the latch — the ledger must assume the
-    // line was touched, because it may have been.
-    return {
-      ok: false,
-      capability: 'live',
-      outcome: 'unknown',
-      detail: `no answer: ${error instanceof Error ? error.message : String(error)}`,
-      steps: [],
-    }
+    return answerFromError(error)
   }
 }
 
@@ -793,10 +791,8 @@ async function tick(): Promise<void> {
     sourcesDisagree: outcome.disagreement.active,
   })
 
-  if (config.once) {
-    await drainEvents()
-    return
-  }
+  // One printed decision: the spools belong to the running daemon.
+  if (config.once) return
 
   // Write-ahead: on the disk, fsynced, before anything can be performed.
   let ledger = outcome.ledger
@@ -1082,6 +1078,9 @@ async function main(): Promise<void> {
 
   for (;;) {
     const tickStartedAt = Date.now()
+    // Between ticks, as the collector does: at the start alone, a process that
+    // lives for weeks never bounds its log.
+    rotateLogIfNeeded({ logPath: config.logPath, maxBytes: config.logMaxBytes, report: log })
     const deadline = setTimeout(() => void abandonHungTick(), config.tickDeadlineMs)
     try {
       await tick()

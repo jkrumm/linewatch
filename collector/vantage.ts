@@ -623,6 +623,59 @@ export async function captureVantage(options: CaptureVantageOptions): Promise<Va
   }
 }
 
+/** How long a service order may stand in for a `networksetup` run that failed. */
+export const SERVICE_ORDER_KEEP_MS = 10 * 60_000
+
+export type PathVantage = Pick<Vantage, 'pathClass' | 'gatewayAddr' | 'onHomeLine'>
+
+/**
+ * Which line this host is on and nothing else, for the watchdog's tick: `route`
+ * and `networksetup`, not the three commands whose readings only the record needs.
+ *
+ * `networksetup` is the one that runs past its bound on a loaded host. When a run
+ * of it gives nothing, the last service order it gave is used for at most
+ * `SERVICE_ORDER_KEEP_MS`, and only while `route` names the same interface as
+ * then. The gateway is always this run's own. Otherwise the answer stays null.
+ */
+export function createPathCapture(options: {
+  report: (event: string, fields?: Record<string, unknown>) => void
+  run?: (args: string[]) => Promise<string>
+  clock?: () => number
+}): (expectedGateway: string | null) => Promise<PathVantage> {
+  const { report, clock = Date.now } = options
+  const run =
+    options.run ?? ((args: string[]) => runCommand(args, VANTAGE_COMMAND_TIMEOUT_MS, report))
+  let kept: { services: NetworkService[]; iface: string; at: number } | null = null
+
+  return async (expectedGateway) => {
+    const route = parseDefaultRoute(await run(['route', '-n', 'get', 'default']))
+    if (route.iface === null) {
+      report('vantage.no_default_route', { gateway: route.gateway })
+      return { pathClass: null, gatewayAddr: route.gateway, onHomeLine: null }
+    }
+
+    let services = parseServiceOrder(await run(['networksetup', '-listnetworkserviceorder']))
+    const now = clock()
+    if (services.length > 0) {
+      kept = { services, iface: route.iface, at: now }
+    } else if (kept !== null && kept.iface === route.iface) {
+      const ageMs = now - kept.at
+      // A clock that went backwards makes the age unreadable, not young.
+      if (ageMs >= 0 && ageMs <= SERVICE_ORDER_KEEP_MS) {
+        services = kept.services
+        report('vantage.service_order_kept', { command: 'networksetup', ageMs })
+      }
+    }
+
+    const pathClass = classifyPath({ iface: route.iface, services })
+    return {
+      pathClass,
+      gatewayAddr: route.gateway,
+      onHomeLine: deriveOnHomeLine({ pathClass, gatewayAddr: route.gateway, expectedGateway }),
+    }
+  }
+}
+
 /**
  * Returns stdout, or '' on any failure. Exit codes are ignored on purpose (the
  * same reason ping's is): a command that printed something usable before

@@ -455,6 +455,24 @@ deadline) is neither: it carries the state forward. A disagreement that ends bef
 writes nothing. No rung is authorised by this state, no T0 is set, and the reboot budget and the latch are
 untouched. Tested in `collector/watchdog-ladder.test.ts`: 13 ticks of 15 s with the probe all-down and a fresh record all-up.
 
+### One failed read or a long backlog does not cost a rung, 2026-12-25
+
+Found by reading, none seen in the logs. Rung timing, gates, budgets and the latch rule are unchanged; the
+judgements are in `collector/watchdog-io.ts`, tested one per fault.
+
+| Failure | Before | Now |
+|-|-|-|
+| one failed `GET /api/router` | capability read as off: a due reconnect became a shadow one and spent the rung | the last `writeEnabled` that was read stands |
+| a failed read of the interventions | nobody at the router | the last human intervention stands until `humanQuietS` has passed; `interventions.read_failed` is logged on change |
+| the API is not listening | `unknown`, counts toward the latch | `not_executed`; a timeout or a socket lost after the request left stays `unknown` |
+| the router login or the pre-action read fails | HTTP 500, `failed`, counts toward the latch | `refused` with the reason; a 500 still counts |
+| a reconnect slower than 5 s | the watchdog hung up, and Bun closed the request at 10 s | 30 s on both sides |
+| a long backlog in either spool | drained whole in one tick and saved at the end, so the 120 s deadline restarted the process on the same backlog | bounded in messages and time per tick, saved after each message; the live notification goes last |
+| `networksetup` past its 5 s | home line unknown, a false `off_home_line lasted 15s` note | the last service order, for at most 10 minutes and only for the same interface |
+
+The watchdog's look at the path starts only `route` and `networksetup`. `make watchdog-status` drains no spool,
+and the log is rotated between ticks, not only at a start.
+
 ### Conditions for arming, as measured
 
 - **Poll coverage ≥80% of due polls over 48 h, p90 spacing ≤20 min.** Read on

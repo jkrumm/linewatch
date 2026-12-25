@@ -437,6 +437,24 @@ describe('LiveExecutor.reboot', () => {
   })
 })
 
+describe('a failure before the first write', () => {
+  it.each(['reconnect', 'reboot'] as const)('refuses the %s and sends nothing', async (kind) => {
+    const noLogin = new FakeClient()
+    noLogin.startSession = () => Promise.reject(new Error('router login failed with status 500'))
+    const noRead = new FakeClient()
+    noRead.read = () => Promise.reject(new RouterSessionLostError('evicted'))
+    for (const [fake, why] of [
+      [noLogin, 'login failed'],
+      [noRead, 'evicted'],
+    ] as const) {
+      const result = await executor(fake)[kind]()
+      expect(result).toMatchObject({ ok: false, outcome: 'refused', steps: [], before: null })
+      expect(result.detail).toContain(why)
+      expect(fake.sent).toEqual([])
+    }
+  })
+})
+
 describe('LiveExecutor.reconnect partial failure', () => {
   it('returns the steps already sent when the connect throws', async () => {
     let calls = 0

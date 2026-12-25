@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ACTION_TIMEOUT_MS } from '../collector/watchdog-io.js'
 
 /**
  * The API must bind loopback unless told otherwise. Bun and Elysia default to every
@@ -20,6 +21,11 @@ describe('listen address', () => {
   test('index.ts passes it to listen()', () => {
     const source = readFileSync(join(import.meta.dir, 'index.ts'), 'utf8')
     expect(source).toMatch(/\.listen\(\{[^}]*hostname:\s*config\.host/)
+  })
+
+  test('index.ts lets an action answer for as long as the watchdog waits for it', () => {
+    const source = readFileSync(join(import.meta.dir, 'index.ts'), 'utf8')
+    expect(source).toContain(`idleTimeout: ${ACTION_TIMEOUT_MS / 1000}`)
   })
 
   test('only the container opts into every interface', () => {

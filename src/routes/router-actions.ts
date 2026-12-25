@@ -99,7 +99,7 @@ const ActionResultSchema = z.object({
  * `intervention` only when something may have reached the line. `executed`,
  * `unknown` (the device stopped answering because it was rebooting) and a
  * reconnect `failed` (it can die between disconnect and connect) all count. A
- * refusal, a suppressed write, a thrown error before anything was sent, and a
+ * refusal, a suppressed write, a failure before the first write (`refused`), and a
  * reboot the device explicitly rejected (`failed`: nothing rebooted) reached
  * nothing and stay a `note`.
  */

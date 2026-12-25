@@ -33,6 +33,9 @@
   <key>WorkingDirectory</key><string>__REPO_DIR__</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <!-- As in the collector's plist: without it launchd throttles the job and what
+       it spawns, and `networksetup` ran past its 5 s bound on a loaded host. -->
+  <key>ProcessType</key><string>Interactive</string>
   <!-- launchd's own restart floor. Without it a job that exits immediately is
        respawned as fast as the kernel allows; with it, a crash loop costs one
        start per ten seconds and shows up in the log as such. -->
@@ -41,7 +44,7 @@
   <dict>
     <key>LINEWATCH_BUN</key><string>__BUN__</string>
     <!-- launchd starts this with no shell profile at all, and this one spawns
-         `ping`, `ping6`, `route`, `ifconfig` and `netstat`. An incomplete PATH
+         `ping`, `ping6`, `route` and `networksetup`. An incomplete PATH
          here reads as a line that is down. -->
     <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <!-- Must stay identical to StandardOutPath below: watchdog.ts bounds this

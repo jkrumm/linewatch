@@ -29,7 +29,11 @@ const app = await lifecycle.boot('composition', async () =>
   (await import('./app.js')).createApp({ health: () => lifecycle.health.response() }),
 )
 
-await lifecycle.boot('listener', () => app.listen({ hostname: config.host, port: config.port }))
+// Bun closes a request that is silent for 10 s by default. A reconnect is a login, a read and two
+// writes before it answers, and the watchdog waits 30 s for it.
+await lifecycle.boot('listener', () =>
+  app.listen({ hostname: config.host, port: config.port, idleTimeout: 30 }),
+)
 console.log(`linewatch running on port ${config.port}`)
 
 // The drain runs in the order of registration: the listener first, then the schedules, the

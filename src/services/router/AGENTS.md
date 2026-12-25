@@ -13,7 +13,8 @@ Read this before changing anything under `src/services/router/`. The bearer rule
   expected signature of success and is settled only by the probe record. Never
   read `unknown` as either. Polls and both actions share one lock
   (`services/router/lock.ts`), and a failed reboot is a `note`, not an
-  intervention. That
+  intervention. A failure before the first write (login, pre-action read) is `refused`, never thrown:
+  the watchdog counts a 500 toward its latch. That
   module is the only thing in this repo that can write to the device, and its
   surface is deliberately tiny. The reason is not style: `/js/gdprProxy.js`
   routes every verb — `go`/`gl`/`gs`/`so`/`ao`/`do`/`op`/`cgi` — to the same

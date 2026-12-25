@@ -3,6 +3,7 @@ import {
   captureVantage,
   classifyHardwarePort,
   classifyPath,
+  createPathCapture,
   deriveOnHomeLine,
   parseDefaultRoute,
   parseDhcpLeaseStart,
@@ -11,6 +12,7 @@ import {
   parseServiceOrder,
   parseSupportedMedia,
   runCommand,
+  SERVICE_ORDER_KEEP_MS,
   VANTAGE_COMMAND_TIMEOUT_MS,
   type Vantage,
 } from './vantage.js'
@@ -772,6 +774,75 @@ describe('captureVantage', () => {
     expect(vantage.pathIf).toBe('en0')
     expect(vantage.gatewayAddr).toBe('192.168.1.1')
     expect(vantage.pathClass).not.toBeNull()
+  })
+})
+
+describe('createPathCapture', () => {
+  const setup = () => {
+    const state = { route: ROUTE_DEFAULT, order: SERVICE_ORDER, now: 0 }
+    const started: string[][] = []
+    const events: Array<{ event: string; fields: Record<string, unknown> | undefined }> = []
+    const capture = createPathCapture({
+      run: async (args) => {
+        started.push(args)
+        return args[0] === 'route' ? state.route : state.order
+      },
+      report: (event, fields) => events.push({ event, fields }),
+      clock: () => state.now,
+    })
+    return { state, started, events, capture: () => capture('192.168.1.1') }
+  }
+  const HOME_LINE = { pathClass: 'ethernet', gatewayAddr: '192.168.1.1', onHomeLine: 1 } as const
+
+  test('starts exactly route and networksetup', async () => {
+    const { started, capture } = setup()
+    expect(await capture()).toEqual(HOME_LINE)
+    expect(started).toEqual([
+      ['route', '-n', 'get', 'default'],
+      ['networksetup', '-listnetworkserviceorder'],
+    ])
+  })
+
+  test('a failed networksetup uses the last order for ten minutes, then reads unknown', async () => {
+    const { state, events, capture } = setup()
+    await capture()
+    state.order = ''
+    state.now = SERVICE_ORDER_KEEP_MS
+    expect(await capture()).toEqual(HOME_LINE)
+    expect(events).toEqual([
+      {
+        event: 'vantage.service_order_kept',
+        fields: { command: 'networksetup', ageMs: SERVICE_ORDER_KEEP_MS },
+      },
+    ])
+    // Using it does not renew it.
+    state.now += 1
+    expect((await capture()).onHomeLine).toBeNull()
+  })
+
+  test('a kept order for another interface reads unknown', async () => {
+    const { state, capture } = setup()
+    await capture()
+    state.order = ''
+    state.route = ROUTE_DEFAULT.replace('interface: en0', 'interface: en1')
+    expect(await capture()).toMatchObject({ pathClass: null, onHomeLine: null })
+  })
+
+  test('without an order ever read, and without a route, the answer is unknown', async () => {
+    const { state, capture } = setup()
+    state.order = ''
+    expect((await capture()).onHomeLine).toBeNull()
+    state.order = SERVICE_ORDER
+    state.route = ''
+    expect(await capture()).toEqual({ pathClass: null, gatewayAddr: null, onHomeLine: null })
+  })
+
+  test('a kept order never vouches for the gateway', async () => {
+    const { state, capture } = setup()
+    await capture()
+    state.order = ''
+    state.route = ROUTE_DEFAULT.replace('192.168.1.1', '198.51.100.1')
+    expect((await capture()).onHomeLine).toBe(0)
   })
 })
 

@@ -117,7 +117,6 @@ const summary = (outcome: 'complete' | 'partial') => ({
   readsOk: 8,
   lineStored: true,
   abandonedAt: null,
-  resync: false,
   sessionRestarts: [],
   disagreements: [],
   warnings: [],

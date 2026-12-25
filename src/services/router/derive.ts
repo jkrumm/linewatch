@@ -1,7 +1,7 @@
 /**
  * Everything the poller *derives* rather than records: the comparison of the
  * host's own view of its link against the router's view of the same link, and
- * the resync detection that turns two consecutive line samples into an event.
+ * the restart detection that turns two readings of a WAN session counter into an event.
  *
  * The comparison is the reason this poller exists. `probe_cycle` says what the
  * collector measured through, from the host side; `router_eth_port` and

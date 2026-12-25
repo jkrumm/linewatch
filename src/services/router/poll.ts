@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, like } from 'drizzle-orm'
+import { and, desc, eq, gte, like } from 'drizzle-orm'
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import type * as schema from '../../db/schema.js'
 import {
@@ -131,7 +131,6 @@ export interface RouterPollSummary {
   portRows: number
   hostRows: number
   disagreements: Disagreement[]
-  resync: boolean
   /** Which stacks of the WAN connection were re-established since the previous poll. */
   sessionRestarts: Array<'v4' | 'v6'>
   /**
@@ -274,21 +273,6 @@ export class RouterPoller {
     // not a connection, so its absence from a poll is the truthful record.
     const activeHosts = hosts.filter((host) => host.active === 1)
 
-    const previousShowtime = this.db
-      .select({ showtimeStartS: routerLineSample.showtimeStartS, ts: routerLineSample.ts })
-      .from(routerLineSample)
-      // A row without a showtime start is no reading to compare with.
-      .where(isNotNull(routerLineSample.showtimeStartS))
-      .orderBy(desc(routerLineSample.ts))
-      .limit(1)
-      .all()[0]
-    const resync = detectRestart(
-      previousShowtime === undefined
-        ? null
-        : { ts: previousShowtime.ts, seconds: previousShowtime.showtimeStartS },
-      { ts, seconds: line.showtimeStartS },
-    )
-
     // The WAN session's own age, which is a stronger signal than the byte
     // counters the 2026-08-01 diagnosis had to fall back on: a decrease proves
     // the session was torn down and re-established, and it says which stack.
@@ -421,23 +405,7 @@ export class RouterPoller {
           .run()
       }
 
-      if (resync) {
-        tx.insert(event)
-          .values({
-            ts,
-            kind: 'link_change',
-            detail: JSON.stringify({
-              source: 'router-poller',
-              reason: 'line_resync',
-              showtimeStartS: line.showtimeStartS,
-              previousShowtimeStartS: previousShowtime?.showtimeStartS ?? null,
-              previousPollTs: previousShowtime?.ts ?? null,
-            }),
-          })
-          .run()
-      }
-
-      // Materialised on write like the resync above, and for the same reason:
+      // Materialised on write, not derived on read:
       // a WAN session that came back between two polls is a fact about an
       // instant, and deriving it on read means re-deriving it from a table
       // whose rows may since have been pruned.
@@ -567,7 +535,6 @@ export class RouterPoller {
       portRows: ports.length,
       hostRows: activeHosts.length,
       disagreements,
-      resync,
       warnings,
     }
   }

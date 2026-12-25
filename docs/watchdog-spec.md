@@ -94,7 +94,7 @@ Everything in this section is implemented, tested and deployed.
 |-|-|
 | **Uptime Kuma heartbeat** (`collector/heartbeat{,-verdict}.ts`) | linewatch had no way to tell anyone anything. Kuma is on another WAN and cannot probe this line, so the mini pushes and the missed heartbeat *is* the alert |
 | **`router_wan_sample`** + migration 0006 | `parseLiveWan` parsed five fields and the poller stored one. The layer that fails is now recorded, including the WAN session's own uptime |
-| **Epoch-based resync detection** | `current < previous` missed the second resync of 08-01 entirely: both polls read `showtimeStart = 23` |
+| **Epoch-based resync detection** | `current < previous` missed the second resync of 08-01 entirely: both polls read `showtimeStart = 23`. The line half is removed, see below |
 | **Partial-poll persistence** | A poll abandoned at read 3 or 7 threw away a line sample it already held. Observed coverage 7/10 → 9/10, no extra router traffic |
 | **`config_change` on boot, `note` on non-clean polls** | Deploy downtime was indistinguishable from the router refusing; failure-mode tallies were bounded by time-since-last-deploy |
 | **Intervention attribution** (`source`, `kind`, `detail`) | The route hardcoded `manual`, so any automated action would have been recorded as a human with a plug |
@@ -261,7 +261,13 @@ No reboot comes before a reconnect was sent, or held by a switch or a budget, al
 | `exhaustAtS` | 900 s | Strictly after every rung's fire time. The human on 08-01 intervened at 18m17s; the ladder is done escalating before that |
 | `rebootMaxPer24h` | 2 | The record holds one qualifying event in three days. Two a day is ~40× the base rate; a breach is a signal to a human, not a workload |
 
-**The load-bearing asymmetry: carrier data may VETO or DELAY a rung, never PERMIT
+**A line resync cannot be seen on this firmware** (read 2026-12-25):
+`DEV2_DSL_LINE_STATS`, the only source of `showtimeStart`, answers success with no
+instance, and so do `DEV2_DSL_LINE_SHOW_TIME` and `DEV2_DSL_LINE_STATS_TOT`. The poller
+therefore writes no `line_resync` event (stored ones stay) and the watchdog has no wait
+after a resync.
+
+**The load-bearing asymmetry: carrier data may VETO a rung, never PERMIT
 one.** The poller stores under half its due polls, so a ladder gated on fresh
 carrier evidence would have been inert for the entire actionable window on 08-01.
 

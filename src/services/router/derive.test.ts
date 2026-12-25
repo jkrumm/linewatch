@@ -102,7 +102,7 @@ describe('disagreementSignature', () => {
 
 const at = (ts: number, seconds: number | null) => ({ ts, seconds })
 
-describe('detectRestart on showtime', () => {
+describe('detectRestart across two readings', () => {
   it('fires when showtime seconds go backwards', () => {
     expect(detectRestart(at(0, 3589), at(300_000, 3889))).toBe(false)
     expect(detectRestart(at(0, 3589), at(300_000, 12))).toBe(true)

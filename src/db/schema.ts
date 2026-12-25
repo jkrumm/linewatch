@@ -281,8 +281,8 @@ export const routerLineSample = sqliteTable(
     upNoiseMarginDb: real('up_noise_margin_db'),
     downAttenuationDb: real('down_attenuation_db'),
     profile: text('profile'),
-    // Seconds since the line reached showtime. A drop in this value between two
-    // polls is a resync — the honest signal for an `event` of kind link_change.
+    // Seconds since the line reached showtime. Null on the current firmware, so no
+    // resync is derived from it (docs/router-spike.md).
     showtimeStartS: integer('showtime_start_s'),
     erroredSecs: integer('errored_secs'),
     severelyErroredSecs: integer('severely_errored_secs'),

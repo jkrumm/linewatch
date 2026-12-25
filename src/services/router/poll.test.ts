@@ -55,16 +55,12 @@ class FakeRouter implements RouterReader {
 
   /**
    * The device's uptime counters advance with the wall clock, and the fake has
-   * to as well. Measured over 168 consecutive poll pairs in the real record:
-   * 166 advance within ±3 s of the elapsed time, one goes backwards (the
-   * 10:10:01 resync) and exactly one stays put — the 23 → 23 pair either side
-   * of the 2026-08-01 router reboot, which was a second resync and not a stuck
-   * counter. Nothing in the record freezes.
+   * to as well: nothing in the real record freezes.
    *
    * That matters because `detectRestart` back-solves start epochs, so a static
    * fixture read at two different times is indistinguishable from a restart —
    * it *is* one, arithmetically. A fake that never ages its counters would make
-   * every multi-poll test fabricate a resync, which is a defect in the fake and
+   * every multi-poll test fabricate a restart, which is a defect in the fake and
    * would have been read as one in the detector.
    */
   private clock: () => number = () => 0
@@ -101,12 +97,7 @@ class FakeRouter implements RouterReader {
   private aged(oid: string, row: Record<string, string>): Record<string, string> {
     const elapsedS = Math.floor((this.clock() - (this.clockedAt[oid] ?? this.baselineAt)) / 1000)
     if (elapsedS <= 0) return row
-    const fields =
-      oid === 'DEV2_DSL_LINE_STATS'
-        ? ['showtimeStart']
-        : oid === 'DEV2_ADT_WAN'
-          ? ['X_TP_Uptime', 'X_TP_UptimeV6']
-          : []
+    const fields = oid === 'DEV2_ADT_WAN' ? ['X_TP_Uptime', 'X_TP_UptimeV6'] : []
     if (fields.length === 0) return row
     const out = { ...row }
     for (const field of fields) {
@@ -445,46 +436,6 @@ describe('RouterPoller', () => {
     const summary = await refusedPoll.poller.poll()
     expect(summary.warnings[0]).toContain('DEV2_DEV_INFO')
     expect(firmwareEvents(refusedPoll.db)).toHaveLength(0)
-  })
-
-  it('records a resync when showtime seconds go backwards between polls', async () => {
-    const client = new FakeRouter()
-    let now = 1_000
-    const { db, poller } = makePoller(client, () => now)
-
-    await poller.poll()
-    // The clock moves first: `replace` means "this is the device's state as of
-    // now", so setting it before the jump would age the 17 back up by 300 s.
-    now = 301_000
-    client.replace('DEV2_DSL_LINE_STATS', [{ ...DSL_LINE_STATS_ROW, showtimeStart: '17' }])
-    const summary = await poller.poll()
-
-    expect(summary.resync).toBe(true)
-    const events = db.select().from(event).all()
-    expect(events).toHaveLength(1)
-    expect(JSON.parse(events[0]!.detail)).toMatchObject({
-      source: 'router-poller',
-      reason: 'line_resync',
-      showtimeStartS: 17,
-      previousShowtimeStartS: 3589,
-    })
-  })
-
-  it('sees a resync across a line row that carries no showtime start', async () => {
-    const client = new FakeRouter()
-    let now = 1_000
-    const { db, poller } = makePoller(client, () => now)
-
-    await poller.poll()
-    now = 301_000
-    const { showtimeStart: _omitted, ...withoutShowtime } = DSL_LINE_STATS_ROW
-    client.replace('DEV2_DSL_LINE_STATS', [withoutShowtime])
-    await poller.poll()
-    now = 601_000
-    client.replace('DEV2_DSL_LINE_STATS', [{ ...DSL_LINE_STATS_ROW, showtimeStart: '17' }])
-
-    expect((await poller.poll()).resync).toBe(true)
-    expect(db.select().from(event).all()).toHaveLength(1)
   })
 
   it('records a host/router disagreement once, then its resolution once', async () => {

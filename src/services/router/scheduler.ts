@@ -218,7 +218,6 @@ async function pollGuarded(): Promise<PollRun> {
           outcome: summary.outcome,
           reads: `${summary.readsOk}/${READS_PLANNED}`,
           ...(summary.abandonedAt === null ? {} : { abandonedAt: summary.abandonedAt }),
-          resync: summary.resync,
           ...(summary.sessionRestarts.length === 0
             ? {}
             : { sessionRestarts: summary.sessionRestarts }),

@@ -108,8 +108,8 @@ export function parseLineSample(input: {
     // storing the allowed set under a column that promises the active one. The
     // key list is a fallback for a firmware that starts reporting it.
     profile: firstStr(fastLine, ['X_TP_Profile', 'currentProfile', 'profile']),
-    // Seconds since the line reached showtime. Only DEV2_DSL_LINE_STATS has it;
-    // the G.fast STATS family reads zero across every field.
+    // Seconds since the line reached showtime. Only DEV2_DSL_LINE_STATS ever had it,
+    // and it is empty on the current firmware (docs/router-spike.md).
     showtimeStartS: int(lineStats, 'showtimeStart'),
     // Present in the DSL error-counter families, which are all zero on this unit
     // because they belong to the inactive carrier. Left null rather than stored

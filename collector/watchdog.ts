@@ -380,14 +380,14 @@ interface RouterPayload {
   line: {
     ageMs: number
     stale: boolean
-    value: { status: string | null; showtimeStartS: number | null }
+    value: { status: string | null }
   } | null
 }
 
 const lastWriteEnabled = keepLastRead(false)
 
 /**
- * The carrier side. **It may veto or delay a rung; it may never permit one.**
+ * The carrier side. **It may veto a rung; it may never permit one.**
  * The poller stores well under all of its due polls, so a ladder gated on fresh
  * carrier evidence would have been inert for the entire actionable window of
  * the one event this exists for. Silence here is not evidence of anything, and
@@ -406,7 +406,6 @@ async function fetchCarrier(): Promise<{
     carrier: {
       stale: router.line.stale,
       lineStatus: router.line.value.status,
-      showtimeStartS: router.line.value.showtimeStartS,
       freshPollAgeS: Math.floor(router.line.ageMs / 1000),
     },
     writeEnabled,

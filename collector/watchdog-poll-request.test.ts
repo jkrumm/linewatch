@@ -44,7 +44,7 @@ function rebootDue(over: Partial<LadderInput> = {}): LadderInput {
       pathClass: 'ethernet',
       gatewayAddr: '192.168.1.1',
     },
-    carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 900 },
+    carrier: { stale: false, lineStatus: 'Up', freshPollAgeS: 900 },
     ledger: {
       ...emptyLedger(),
       ladder: {
@@ -109,7 +109,7 @@ describe('wantsOnDemandPoll against the real ladder', () => {
 
   test('does not ask when the reading is already fresh', () => {
     const input = rebootDue({
-      carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 },
+      carrier: { stale: false, lineStatus: 'Up', freshPollAgeS: 10 },
     })
     expect(wants(input)).toBe(false)
   })
@@ -139,7 +139,7 @@ describe('wantsOnDemandPoll against the real ladder', () => {
   test('never asks on the reconnect rung, which has no freshness gate', () => {
     const input = rebootDue({
       now: T0 + 200_000,
-      carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 900 },
+      carrier: { stale: false, lineStatus: 'Up', freshPollAgeS: 900 },
     })
     expect(decide(input).rung).not.toBe('reboot')
     expect(wants(input)).toBe(false)

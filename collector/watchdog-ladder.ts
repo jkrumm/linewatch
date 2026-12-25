@@ -92,7 +92,6 @@ export interface WatchdogPolicy {
   rebootSettleS: number
   exhaustAtS: number
   announceLeadS: number
-  resyncGraceS: number
   staleSampleS: number
   reconnectMinIntervalS: number
   reconnectMaxPer24h: number
@@ -181,7 +180,6 @@ export const DEFAULT_POLICY: WatchdogPolicy = {
   // while a human is mid-remediation in its UI is a real hazard. The WAN is
   // already dead by then, so the delay costs nothing measurable.
   announceLeadS: 60,
-  resyncGraceS: 120,
   // Three probe cycles. Past that the record describes the past, not now.
   staleSampleS: 90,
   reconnectMinIntervalS: 3_600,
@@ -283,7 +281,6 @@ export interface SelfEvidence {
 export interface CarrierEvidence {
   stale: boolean
   lineStatus: string | null
-  showtimeStartS: number | null
   /** Whether a full poll completed recently enough to prove the control path is ours. */
   freshPollAgeS: number | null
 }
@@ -976,19 +973,10 @@ function sharedBlockers(input: LadderInput, outageClass: OutageClass): string[] 
 
   if (!ACTIONABLE.has(outageClass)) blocked.push(`class_${outageClass}`)
 
-  // Carrier evidence may veto or delay. It may never permit.
+  // Carrier evidence may veto. It may never permit.
   if (input.carrier !== null && !input.carrier.stale) {
     if (input.carrier.lineStatus !== null && input.carrier.lineStatus !== 'Up')
       blocked.push('carrier_down')
-    // A delay, re-evaluated, not a terminal stand-down: IPv4 returned 14–16 s
-    // after showtime on 07-30 and within 5 s on 08-01, so a line that just
-    // resynced deserves a moment before anything touches it.
-    if (
-      input.carrier.showtimeStartS !== null &&
-      input.carrier.showtimeStartS < policy.resyncGraceS
-    ) {
-      blocked.push('resync_grace')
-    }
   }
 
   if (ledger.pending !== null) blocked.push('action_pending')

@@ -217,7 +217,6 @@ describe('classify', () => {
     const carrier: CarrierEvidence = {
       stale: false,
       lineStatus: 'Down',
-      showtimeStartS: null,
       freshPollAgeS: 5,
     }
     expect(classify(armedInput({ carrier }))).toBe('carrier_down')
@@ -228,7 +227,6 @@ describe('classify', () => {
     const carrier: CarrierEvidence = {
       stale: true,
       lineStatus: 'Down',
-      showtimeStartS: null,
       freshPollAgeS: null,
     }
     expect(classify(armedInput({ carrier }))).toBe('full_wan_down')
@@ -333,16 +331,6 @@ describe('decide', () => {
     expect(decision.blockedBy).toContain('link_coverage_incomplete')
   })
 
-  test('a line that just resynced is given a moment', () => {
-    const carrier: CarrierEvidence = {
-      stale: false,
-      lineStatus: 'Up',
-      showtimeStartS: 23,
-      freshPollAgeS: 5,
-    }
-    expect(decide(armedInput({ carrier })).blockedBy).toContain('resync_grace')
-  })
-
   test('the timer and the cycle count must agree', () => {
     const input = armedInput()
     const decision = decide({
@@ -404,7 +392,7 @@ function rebootDue(announcedAt: number | null = null): LadderInput {
     policy: { ...DEFAULT_POLICY, armed: true, rebootEnabled: true },
     record: { ...input.record!, newestSampleTs: now - 10_000 },
     self: { ...input.self!, probeTs: now },
-    carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 },
+    carrier: { stale: false, lineStatus: 'Up', freshPollAgeS: 10 },
     ledger: ledger({
       ladder: {
         outageKey: `wan:${T0}`,
@@ -471,7 +459,7 @@ describe('the reboot rung', () => {
     const input = rebootDue()
     const decision = decide({
       ...input,
-      carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 900 },
+      carrier: { stale: false, lineStatus: 'Up', freshPollAgeS: 900 },
       ledger: {
         ...input.ledger,
         ladder: { ...input.ledger.ladder, announcedAt: input.now - 61_000 },
@@ -610,7 +598,7 @@ function walk(options: {
   start?: Ledger
 }): Tick[] {
   const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true, rebootEnabled: true }
-  const carrier = { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 }
+  const carrier = { stale: false, lineStatus: 'Up', freshPollAgeS: 10 }
   let state = options.start ?? ledger({ v6: { lastUpTs: T0 - 60_000 } })
   let heldClass: string | null = null
   let heldTicks = 0
@@ -1560,7 +1548,7 @@ describe('preconditions that had no test', () => {
     // showtime from a reboot — the one thing carrier evidence may veto.
     const carrierDown = decide(
       armedInput({
-        carrier: { stale: false, lineStatus: 'Down', showtimeStartS: null, freshPollAgeS: 30 },
+        carrier: { stale: false, lineStatus: 'Down', freshPollAgeS: 30 },
       }),
     )
     expect(carrierDown.outageClass).toBe('carrier_down')
@@ -2117,7 +2105,7 @@ describe('attributing a recovery', () => {
  */
 describe('replaying the 2026-11-27 outage', () => {
   const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true, rebootEnabled: true }
-  const freshCarrier = { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 }
+  const freshCarrier = { stale: false, lineStatus: 'Up', freshPollAgeS: 10 }
 
   interface Walked {
     fired: Array<[number, string]>

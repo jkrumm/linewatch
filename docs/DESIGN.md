@@ -177,8 +177,8 @@ consecutive cycles materialises an `event` of kind `link_change` at ingest, the
 same architecture as `outage`: written once on write, never recomputed on read.
 `null` on either side of the diff is *unknown*, not a value, so a collector
 gaining or losing the ability to report a field is silence rather than a
-fabricated link change. The router poller writes `link_change` rows too, from
-the carrier side, and a firmware version change from the device itself.
+fabricated link change. The router poller writes `link_change` rows too: a WAN
+session restart and a firmware version change. It sees no line resync (`watchdog-spec.md`).
 
 That diff compares 30 s snapshots, so a flap that restores to the same media
 token is invisible to it by construction — macOS logged a continuous 14.3 s
@@ -244,11 +244,11 @@ bufferbloat, and it is the one the FRITZ!Box-era line is most likely to be bad a
 All four kinds are written. `link_change` is materialised on write —
 by the probe ingest when the host-side vantage changes, by the same ingest for
 each sub-cycle transition the collector's 1 Hz sampler reports, and by the
-router poller when the carrier side does. `detail.source` is what tells them
+router poller when a WAN session restarts or the firmware changes. `detail.source` is what tells them
 apart — `vantage-diff`, `link-sampler`, `router-poller` — and `GET /api/events`
 lifts it out of the JSON for that reason. It is not a byline: the three observe
 the same kind of fact from three distances (somewhere in the preceding 30 s
-cycle, the transition itself to ~1 s, the carrier's side up to a poll interval
+cycle, the transition itself to ~1 s, the router's side up to a poll interval
 late), so a timeline showing them in one timestamp column without naming the
 source claims a precision two of them do not have. A row written before the
 field existed carries none, and is left unlabelled rather than attributed to the

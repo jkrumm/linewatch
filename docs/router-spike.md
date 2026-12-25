@@ -66,6 +66,11 @@ The two families are each half-populated, in opposite halves:
 **Read carrier health from `DEV2_FAST_LINE`, and uptime/byte counters from
 `DEV2_DSL_LINE_STATS`.** Neither alone is sufficient.
 
+**Update 2026-12-25: a line resync cannot be seen on the current firmware.**
+`DEV2_DSL_LINE_STATS`, `DEV2_DSL_LINE_SHOW_TIME` and `DEV2_DSL_LINE_STATS_TOT` (`gl`) answer
+success with no data, so there is no `showtimeStart` and no byte counter from them.
+`router_line_sample.showtime_start_s` stays null.
+
 Values at 14:35 (`DEV2_FAST_LINE`): `downstreamMaxBitRate` 803140, `upstreamMaxBitRate`
 225851, `X_TP_DownstreamCurrRate` 804696, `X_TP_UpstreamCurrRate` 225769,
 `downstreamNoiseMargin` 61, `upstreamNoiseMargin` 61, `downstreamAttenuation` 85,

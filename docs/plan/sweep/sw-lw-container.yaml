@@ -14,12 +14,12 @@ facts:
     The rollback window to the container closed on 2026-11-21, and its files say they exist only for it: about 550 lines in the Dockerfile, the compose file and a Makefile of 798 lines. The router spike (404 lines) speaks a transport the router no longer has.
   what: |-
     Read at 3eca565. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
-    Dockerfile, docker-compose.yml, .dockerignore, scripts/codesum.ts, .env.example; Makefile:6-7, :61-81, :229-238 and :506-641 (the last lines clean up a retired launchd label); the compose half of src/bind.test.ts:25-33; docs/router-spike/discover.ts and vx800v.ts with their .fallowrc.jsonc entries; scripts/deploy.ts:121-133 and scripts/release-switch.ts:12-53 (fallbacks from before releases); the db:migrate script in package.json:17 with drizzle.config.ts:3-13.
-    Text: AGENTS.md:51-58 and :77, docs/storage.md:72-86, README.md, .claude/skills/watchdog-audit, docs/router-spike.md:3, :6, :28, :38, :131.
+    Dockerfile, docker-compose.yml, .dockerignore, scripts/codesum.ts, .env.example; Makefile .PHONY (db-move on :6, all of :7, then no trailing backslash on :6), :61-80 (REQUIRE_DB on :81 stays, only its db-move hint goes), :229-238, :506-624 (db-move to rollback-to-container; collector-setup from :625 stays), and the retired launchd label, all three together: :26-28, :634-641, :646; the compose half of src/bind.test.ts:25-33; docs/router-spike/discover.ts and vx800v.ts with their .fallowrc.jsonc entries; two fallbacks from before releases and nothing around them: `?? body.sha` (scripts/deploy.ts:130-132, read body.version) and a plist without LINEWATCH_SHA (ServeTarget.sha becomes string and targetOfPlist throws without it, scripts/release-switch.ts:11-12 and :53; the null test at deploy.ts:133, release-switch.test.ts:143-148 and plistFor's null arm go); the db:migrate script in package.json:17 and, in drizzle.config.ts, only :3-7 (comment, dbPath) and :13-15 (dbCredentials); the file stays for db:generate.
+    Text: AGENTS.md:51-58 and :77, docs/storage.md (:17-18, :30, :40-86, :232-240), src/routes/health.ts:24, README.md, .claude/skills/watchdog-audit, docs/router-spike.md:3, :6, :28, :38, :131.
   change: |-
     Delete them and correct the text. The spike's findings in docs/router-spike.md stay.
   acceptance: |-
-    grep -rn "docker\|codesum\|volume" Makefile scripts src finds only the guard named below. make check passes, make deploy and make verify succeed; the ship states the lines removed.
+    grep -rn "docker\|codesum\|volume" Makefile scripts src | grep -v high-volume finds only the guard named below. make -n collector-setup still prints the agent install, make -n db-counts still prints its test -f guard. make check passes, make deploy and make verify succeed; the ship states the lines removed.
   decided: |-
     Delete rather than archive: the sweep's.
   not: |-

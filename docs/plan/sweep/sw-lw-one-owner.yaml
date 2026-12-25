@@ -13,13 +13,13 @@ facts:
     The target list, its parser and the token lookup are written three times and the command runner three times, already with small differences. Eleven test files set variables the preload sets. The retention floor, the only guard against a window that is too short, has a test that cannot fail.
   what: |-
     Read at 3eca565. Every line was judged by a second reader (sweep of 2026-12-24); re-check each one before acting, and leave out what no longer holds.
-    collector/probe.ts:53-90, collector/watchdog.ts:106-136, src/config.ts:20-50; collector/wifi.ts:355-397 and collector/vantage.ts:626-665 beside collector/bounded-spawn.ts:30; collector/probe.ts:558 (an abort listener per cycle, never removed); collector/watchdog-state.ts:165-173 (exported for a test only).
-    Tests: src/services/retention.test.ts:47-51; src/routes/status.test.ts:42-49; collector/log-rotate.test.ts:27 and :138; collector/spool.test.ts:155; src/routes/probes.test.ts:56-90 (a hand copy of the sample shape); collector/vantage.test.ts:713-776 (asserts no parser result); the env lines src/test-env.ts:7 already sets.
-    False comments: collector/vantage.ts:63 and :619, src/db/schema.ts:235, src/config.ts:55, docs/DESIGN.md:161 and :471, src/services/router/client.ts:26 (72 logins a day are 144).
+    collector/probe.ts:53-90, collector/watchdog.ts:106-136, src/config.ts:20-50; collector/wifi.ts:355-397 and collector/vantage.ts:626-665 beside collector/bounded-spawn.ts:30; collector/probe.ts:558 (an abort listener per cycle, never removed); collector/watchdog-state.ts:165-173 (disarm and rearm, exported for a test only: delete both, the test writes and removes the file itself and still covers isDisarmed).
+    Tests: retention.test.ts:47-51 passes without the floor (finish the backfill first); status.test.ts:34-41 clears what resetSharedDb cleared (delete); log-rotate.test.ts:27 and :138, spool.test.ts:155 restate constants or paths (delete); probes.test.ts:56-90 hand-copies TargetSample (export it from probe.ts, import type only); vantage.test.ts:713-776 never checks how parser results are wired (add one whole-object assertion with every command stubbed; delete no test there); drop the DB and TOKEN env lines src/test-env.ts:7-8 already sets.
+    False comments: collector/vantage.ts:63 and :619, src/db/schema.ts:235, src/config.ts:55 (degraded is every WAN anchor over the share, not the worst target), docs/DESIGN.md:161 and :471 (the script waits 1 s: fix the doc), src/services/router/client.ts:26 (72 logins a day are 144).
   change: |-
     One module without npm imports for targets and token, and thin wrappers over spawnBounded that keep the empty string on a timeout. Remove the listener in the timer callback. Repair or delete the named tests, correct the comments.
   acceptance: |-
-    grep -rn "function parseTargets" collector src finds one definition. The repaired retention test goes red when the floor is taken out (the ship shows it). make check passes.
+    grep -rn "function parseTargets" collector src finds one definition. The repaired retention test goes red when the floor is taken out (the ship shows it). make check passes. make deploy ships only the app: after the land run git pull --ff-only in the main clone, then make collector-setup and make watchdog-setup there.
   decided: |-
     The shared module lives under src/lib, which probe.ts already imports from: the sweep's.
   not: |-

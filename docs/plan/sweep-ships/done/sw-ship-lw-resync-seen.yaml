@@ -6,6 +6,8 @@ paths:
   - collector/watchdog-ladder.ts
   - docs/DESIGN.md
   - docs/watchdog-spec.md
+issue: 11186
+outcome: done
 facts:
   why: |-
     d48455cb1 (row sw-lw-router-record) compares the start of showtime with the last stored one that is not null. In the live database none of 5,315 line rows since 2026-11-14 has one, those of complete 9/9 polls included, so detectRestart always answers false: the log holds "resync":false 6,963 times and true never. The boot of 16 December changed the sync rate and left no line_resync. The watchdog's wait after a resync (resync_grace) never acts either.

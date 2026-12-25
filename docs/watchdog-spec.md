@@ -475,7 +475,7 @@ judgements are in `collector/watchdog-io.ts`, tested one per fault.
 | the API is not listening | `unknown`, counts toward the latch | nothing was sent and no attempt is counted (next section); a timeout or a socket lost after the request left stays `unknown` |
 | the router login or the pre-action read fails | HTTP 500, `failed`, counts toward the latch | `refused` with the reason; a 500 still counts |
 | a reconnect slower than 5 s | the watchdog hung up, and Bun closed the request at 10 s | 30 s on both sides |
-| a long backlog in either spool | drained whole in one tick and saved at the end, so the 120 s deadline restarted the process on the same backlog | bounded in messages and time per tick, saved after each message; the live notification goes last |
+| a long backlog in either spool | drained whole in one tick and saved at the end, so the 120 s deadline restarted the process on the same backlog | bounded in messages and time per tick, saved after each message; while older notifications are left, the live one queues behind them |
 | `networksetup` past its 5 s | home line unknown, a false `off_home_line lasted 15s` note | the last service order, for at most 10 minutes and only for the same interface |
 
 The watchdog's look at the path starts only `route` and `networksetup`. `make watchdog-status` drains no spool,

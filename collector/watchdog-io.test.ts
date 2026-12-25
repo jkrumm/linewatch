@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { answerFromError, answerFromStatus, drainBacklog, keepLastRead } from './watchdog-io.js'
+import {
+  answerFromError,
+  answerFromStatus,
+  deliverNotification,
+  drainBacklog,
+  keepLastRead,
+  NOTIFY_DRAIN,
+} from './watchdog-io.js'
 import { ledgerOutcome } from './watchdog-report.js'
 
 describe('drainBacklog', () => {
@@ -56,6 +63,73 @@ describe('drainBacklog', () => {
     expect(result).toEqual({ failed: true, remaining: 2 })
     expect(sent).toEqual([1])
     expect(saved).toEqual([[2, 3]])
+  })
+})
+
+describe('deliverNotification', () => {
+  type Status = 'up' | 'down'
+
+  /** One round a minute; returns what the monitor received and what is still spooled. */
+  const replay = async ({ outage, after }: { outage: number; after: number }) => {
+    let spool: Status[] = []
+    const received: Status[] = []
+    for (let minute = 0; minute < outage + after; minute += 1) {
+      const lineDown = minute < outage
+      await deliverNotification<Status>({
+        live: lineDown ? 'down' : 'up',
+        backlog: spool,
+        send: async (status) => {
+          if (lineDown) return false
+          received.push(status)
+          return true
+        },
+        save: (rest) => {
+          spool = rest
+        },
+        append: (status) => {
+          spool = [...spool, status]
+          return true
+        },
+        ...NOTIFY_DRAIN,
+      })
+    }
+    return { received, spool }
+  }
+
+  /** A monitor that needs three downs in a row and one up to recover, starting up. */
+  const changes = (received: readonly Status[]) => {
+    const seen: Status[] = []
+    let downs = 0
+    for (const status of received) {
+      downs = status === 'down' ? downs + 1 : 0
+      const next = status === 'up' ? 'up' : downs >= 3 ? 'down' : null
+      if (next !== null && next !== (seen.at(-1) ?? 'up')) seen.push(next)
+    }
+    return seen
+  }
+
+  test('a replayed outage of 120 minutes is one down and one up', async () => {
+    const { received, spool } = await replay({ outage: 120, after: 15 })
+    expect(changes(received)).toEqual(['down', 'up'])
+    expect(spool).toEqual([])
+  })
+
+  test('with an empty spool the live message goes out at once', async () => {
+    const { received, spool } = await replay({ outage: 0, after: 1 })
+    expect(received).toEqual(['up'])
+    expect(spool).toEqual([])
+  })
+
+  test('a spool that refuses the live message is reported', async () => {
+    const result = await deliverNotification({
+      live: 'down',
+      backlog: [],
+      send: async () => false,
+      save: () => {},
+      append: () => false,
+      ...NOTIFY_DRAIN,
+    })
+    expect(result).toEqual({ retained: 0, refused: true })
   })
 })
 

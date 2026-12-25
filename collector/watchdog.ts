@@ -65,6 +65,7 @@ import {
   ACTION_TIMEOUT_MS,
   answerFromError,
   answerFromStatus,
+  deliverNotification,
   drainBacklog,
   EVENT_DRAIN,
   keepLastRead,
@@ -663,24 +664,16 @@ async function notify(
     return
   }
 
-  const drained = await drainBacklog({
-    entries: readSpool<Notification>(config.notifySpoolPath),
+  const { retained, refused } = await deliverNotification({
+    live: notification,
+    backlog: readSpool<Notification>(config.notifySpoolPath),
     send: (pending) => push(pushUrl, pending, now),
     save: (rest) => rewriteSpool(config.notifySpoolPath, rest),
+    append: (entry) => appendSpool(config.notifySpoolPath, entry, config.spoolMaxLines),
     ...NOTIFY_DRAIN,
   })
-  if (drained.failed) {
-    appendSpool(config.notifySpoolPath, notification, config.spoolMaxLines)
-    return
-  }
-  // A drain that stopped at its bound still ends on the live message, so the
-  // monitor reads the current state while the backlog leaves over later ticks.
-  if (drained.remaining > 0) log('notify.spool_retained', { remaining: drained.remaining })
-
-  if (!(await push(pushUrl, notification, now))) {
-    if (!appendSpool(config.notifySpoolPath, notification, config.spoolMaxLines))
-      log('notify.spool_failed', {})
-  }
+  if (retained > 0) log('notify.spool_retained', { remaining: retained })
+  if (refused) log('notify.spool_failed')
 }
 
 // ---------------------------------------------------------------------------

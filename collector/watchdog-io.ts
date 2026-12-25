@@ -49,6 +49,30 @@ export async function drainBacklog<T>(options: {
 }
 
 /**
+ * One notification round: the backlog first, then the live message. It goes out
+ * only when nothing older is left, else it queues behind: a live "up" sent ahead
+ * of spooled downs would recover the monitor just to turn it down again.
+ */
+export async function deliverNotification<T>(options: {
+  live: T
+  backlog: readonly T[]
+  send: (entry: T) => Promise<boolean>
+  save: (rest: T[]) => void
+  /** `false` when the spool refused the entry. */
+  append: (entry: T) => boolean
+  maxEntries: number
+  budgetMs: number
+  clock?: () => number
+}): Promise<{ retained: number; refused: boolean }> {
+  const { live, backlog, send, append, ...drain } = options
+  const drained = await drainBacklog({ entries: backlog, send, ...drain })
+  const retained = drained.failed ? 0 : drained.remaining
+  if (!drained.failed && drained.remaining === 0 && (await send(live)))
+    return { retained, refused: false }
+  return { retained, refused: !append(live) }
+}
+
+/**
  * The last value that was actually read. A failed read (`null`) answers with it
  * instead of a default, because a default here is a claim: "no write capability"
  * spends the reconnect rung on a shadow action, "nobody at the router" lifts the

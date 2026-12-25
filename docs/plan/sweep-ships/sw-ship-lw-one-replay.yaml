@@ -1,0 +1,22 @@
+title: "After an outage the monitor goes down once and up once"
+kind: bug
+prio: 35
+paths:
+  - collector/watchdog.ts
+  - collector/watchdog-io.ts
+  - docs/watchdog-spec.md
+facts:
+  why: |-
+    e1fcb083f (row sw-ship-lw-page-stands) keeps the call for a human standing until the outage ends. Downs that could not be sent are spooled, one a minute. After the line is back each round sends 20 of them and then the live "up", so the monitor turns down and up again each minute: a replay gives 2 alerts after 45 minutes of outage, 5 after 120 and 14 after 284. The row expected one.
+  what: |-
+    collector/watchdog.ts:639-685 (notify), collector/watchdog-io.ts:19 and 35-51 (drainBacklog), docs/watchdog-spec.md:478.
+  change: |-
+    While older messages remain in the spool, the live one is appended to it and not sent ahead. When the spool refuses it, log that. Move the step into watchdog-io.ts so that a test reaches it. Correct the comment that says the live push goes last, and the line in the document.
+  acceptance: |-
+    - New test, red before: the replay of an outage of 120 minutes, read with a monitor that needs three downs, gives one change to down and one back to up.
+    - With an empty spool the live message goes out at once as today. make check passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    The present state then arrives late, about 6 minutes after an outage of two hours: accepted.
+  not: |-
+    The monitor's retries; the size of a batch.

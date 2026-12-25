@@ -12,6 +12,8 @@ paths:
   - "src/routes/router-actions.ts"
   - "src/index.ts"
   - "collector/com.jkrumm.linewatch-watchdog.plist.template"
+issue: 10619
+outcome: done
 facts:
   why: |-
     One failed GET /api/router on the tick that would authorise a reconnect turns it into a shadow one and uses up the rung; the next step is the reboot. A router login that fails before anything is sent is recorded as a failed action and counts towards the latch, two of which disarm the watchdog. Draining the notify backlog has no bound and saves no progress, so the 120 s tick deadline can restart the process on the same backlog. Found by reading; none was seen in the logs since 2026-12-14.

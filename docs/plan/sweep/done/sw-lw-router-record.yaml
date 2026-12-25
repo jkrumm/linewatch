@@ -1,12 +1,14 @@
 title: "A failed router login, a resync and the running version reach the record"
 kind: bug
 prio: 20
-after: [sw-lw-watchdog-io]
+after: [ sw-lw-watchdog-io ]
 paths:
   - "src/services/router"
   - "src/index.ts"
   - "src/services/service-start.ts"
   - "collector/com.jkrumm.linewatch-app.plist.template"
+issue: 10991
+outcome: done
 facts:
   why: |-
     A login that fails while the router answers is logged as "failed" and never written, though the docs promise a login_failed note. A line row without a showtime start hides a resync. Service starts always record version 0.1.0. The drain step that flushes telemetry is not the last one, so its result never arrives (20 drains, 0 records), and launchd kills a drain after 5 s where the code allows 20 s.

@@ -1,0 +1,23 @@
+title: "The watchdog's call for a human lasts until the outage ends, so the monitor passes it on"
+kind: bug
+prio: 35
+paths:
+  - collector/watchdog-report.ts
+  - collector/watchdog.ts
+  - collector/watchdog-report.test.ts
+  - docs/watchdog-spec.md
+facts:
+  why: |-
+    An escalation is reported as down for one tick, and the next push says up again. The monitor needs three downs in a row before it notifies, so nobody is told. Since 8e12a91a8 (row sw-ship-lw-app-dead-page) the ladder does escalate with a dead app, and the call still ends there. The ordinary escalation has the same weakness.
+  what: |-
+    collector/watchdog-report.ts:140-162 (notificationStatus), collector/watchdog.ts:841-857 (the pushes). The monitor "Home Line - Watchdog" in homelab uptime-kuma/monitors.yaml has 2 retries (for reading).
+  change: |-
+    An escalation stands while the ladder it belongs to is open (t0 is set and lastEscalationTs is not before it): the status is down until the ladder closes. With the disarm file there it is up, because a human has it then.
+  acceptance: |-
+    - New tests over ticks in a row, red before, for a reconnect that was never sent and for an exhausted ladder: down from the escalation to the close, then up; up with the disarm file.
+    - A shadow run and a blocked rung stay up (existing tests). make check passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    After an outage that cut the pushes too, the replayed downs can cause one late message with its age: accepted.
+  not: |-
+    The monitor's retries, which also set its window for silence. The ladder's decisions.

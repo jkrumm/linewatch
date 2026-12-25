@@ -78,6 +78,7 @@ import {
   DEFAULT_POLICY,
   newestHumanIntervention,
   recordOutcome,
+  releaseUnsent,
   type AnchorState,
   type CarrierEvidence,
   type LadderOutcome,
@@ -808,13 +809,15 @@ async function tick(): Promise<void> {
   if (outcome.action === 'reconnect' || outcome.action === 'reboot') {
     const answer = await perform(outcome.action)
     const resolved = ledgerOutcome(answer)
-    ledger = recordOutcome(ledger, {
-      ts: now,
-      kind: outcome.action,
-      outageKey: outcome.outageKey ?? `wan:${now}`,
-      outcome: resolved,
-      ...(answer?.detail ? { detail: answer.detail.slice(0, 160) } : {}),
-    })
+    ledger = answer.notListening
+      ? releaseUnsent(ledger)
+      : recordOutcome(ledger, {
+          ts: now,
+          kind: outcome.action,
+          outageKey: outcome.outageKey ?? `wan:${now}`,
+          outcome: resolved,
+          ...(answer?.detail ? { detail: answer.detail.slice(0, 160) } : {}),
+        })
     writeLedger(ledger, config.ledgerPath)
 
     record({

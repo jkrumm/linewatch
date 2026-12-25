@@ -250,6 +250,8 @@ T0+900    exhausted, escalate to a human
 
 A reboot that was due and never attempted, held back only by a blocker that passes on its own (human quiet period, no fresh poll, announce, speed test), is not given up at T0+900: it still fires once the blocker clears, under the same gates and rate limits, and the escalation goes out once per `escalationQuietS` meanwhile. Without write capability the escalation goes out as before.
 
+No reboot comes before a reconnect was sent, or held by a switch or a budget, also when the ladder opens past T0+900 (§6, 2026-12-25).
+
 | Constant | Value | Why |
 |-|-|-|
 | `observeS` | 180 s | Of the ten self-heals in the 15-outage record, nine ended within 180 s and none at 181–240 s. The tenth ran 420 s; no action reached the line, and the router re-dialled itself at 150 s. The five outages of 720–2160 s were human-ended |
@@ -298,7 +300,7 @@ These are why the switches exist. Ordered by what they cost.
 | 11 | **An action during an in-flight speed test poisons the throughput history.** The row is written at the *end*, so inferring from "newest row is younger than 90 s" is exactly backwards | Expose `speedtestRunning` on `GET /api/status` and refuse while true |
 | 12 | **State in the repo, and a crash loop becoming a fire loop** | Ledger at `~/.local/state/linewatch/`, never beside `spool.jsonl`: a `git clean` resetting the reboot budget is the one failure that turns this into a reboot loop. Never act on the first evaluations after start, nor on cycles predating process start |
 | 13 | **The trigger is blind to a degraded line, and fixing that re-imports false positives** | **Do not widen it.** 09:38:34 on 08-01 lost 40–45% across all three anchors with a clean gateway and healed in ~2 s. The blind spot is stated and asserted in a test rather than discovered during a bad month |
-| 14 | **The decision code runs for real about once a month** | Run `decide()` in dry-run every tick so the logic executes 2880×/day, and assert the stored windows in the suite — which it does: fires on 08-01 10:09, silent on 07-30 12:07, on 08-01 12:28, on the Wi-Fi failover cycles and on the 09:38 precursor |
+| 14 | **The decision code runs for real about once a month** | Run `decide()` in dry-run every tick so the logic executes 2880×/day, and assert the stored windows in the suite — which it does: reconnects at 180 s (08-01 10:09), silent on outages that heal within 180 s (07-30 12:07 and 08-01 12:28 took 90 s), on the Wi-Fi failover cycles and on the 09:38 precursor |
 | 15 | **Reboot-driven renumbering breaks the mini's own instrumentation** | Pin the mini's address by DHCP reservation before enabling reboots; verify afterwards that it still holds the configured IP |
 
 ---
@@ -464,7 +466,7 @@ judgements are in `collector/watchdog-io.ts`, tested one per fault.
 |-|-|-|
 | one failed `GET /api/router` | capability read as off: a due reconnect became a shadow one and spent the rung | the last `writeEnabled` that was read stands |
 | a failed read of the interventions | nobody at the router | the last human intervention stands until `humanQuietS` has passed; `interventions.read_failed` is logged on change |
-| the API is not listening | `unknown`, counts toward the latch | `not_executed`; a timeout or a socket lost after the request left stays `unknown` |
+| the API is not listening | `unknown`, counts toward the latch | nothing was sent and no attempt is counted (next section); a timeout or a socket lost after the request left stays `unknown` |
 | the router login or the pre-action read fails | HTTP 500, `failed`, counts toward the latch | `refused` with the reason; a 500 still counts |
 | a reconnect slower than 5 s | the watchdog hung up, and Bun closed the request at 10 s | 30 s on both sides |
 | a long backlog in either spool | drained whole in one tick and saved at the end, so the 120 s deadline restarted the process on the same backlog | bounded in messages and time per tick, saved after each message; the live notification goes last |
@@ -472,6 +474,29 @@ judgements are in `collector/watchdog-io.ts`, tested one per fault.
 
 The watchdog's look at the path starts only `route` and `networksetup`. `make watchdog-status` drains no spool,
 and the log is rotated between ticks, not only at a start.
+
+### The reconnect comes before the reboot, however the outage is met, 2026-12-25
+
+A trace of the ladder through old outages, dead apps and other uplinks found ways to reach the reboot with no
+reconnect sent. None was seen live. Thresholds, budgets, minimum intervals, the latch and the announce lead
+are unchanged.
+
+The rule for the stored rung: it leaves `observe` when the reconnect was sent, suppressed in shadow mode, or held by a
+switch or a budget (`not_armed`, `reconnect_min_interval`, `reconnect_rate_limit`). Any other blocker leaves it at
+`observe`, and the reconnect is decided again on the next tick. The disarm file is one of those, because it can be
+removed during the same outage.
+
+| Case | Before | Now |
+|-|-|-|
+| the outage is already older than 900 s when the ladder opens | straight to `exhausted`, then a reboot | the reconnect first; while it is blocked the page goes out once per `escalationQuietS` and does not end the wait |
+| a class no rung can address (`off_home_line`, `local_link_down`) lasts 180 s | the stored rung climbs to `reconnect`, at 900 s to `exhausted` | the stored rung stays |
+| the record is stale, or fresh with no fresh WAN sample | its old cycle count could pass `insufficient_cycles` | the count is 0, so eight held ticks are needed |
+| the mini is on another uplink (`onHomeLine` 0) | the unreachable gateway was recorded as an external router restart | the gateway reads unknown; a null vantage still counts, as a real router reboot looks like that |
+| a ladder opened on `off_home_line` or `no_evidence`, then a confirmed WAN, gateway or carrier fault | the old T0 and class stayed: an hour away was paged as `down 3600s` and counted in the note | the ladder starts anew: class, T0, outage key, rung `observe`. T0 is the start of the open WAN outage, else now, never the gateway row's |
+| the app refuses the connection at the action (a deploy, a crash) | `not_executed` in the action history, so `reconnect_min_interval` blocked for an hour | `releaseUnsent`: no action row, the latch increment back, the rung back to `observe`; the settle window stands and the reconnect is tried again after it |
+
+A 403 and a refusal by the router still count as attempts. A ledger with no stored class is never restarted. The walks are in
+`collector/watchdog-ladder.test.ts`.
 
 ### Conditions for arming, as measured
 

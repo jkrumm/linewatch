@@ -45,6 +45,10 @@ The watchdog's own probe all-down against a fresh record all-up (`partial`, heal
 `decide()`: held `observeS`, it writes one `watchdog_sources_disagree` note and turns the watchdog monitor `down` until a source
 changes (§6), and never authorises a rung.
 
+**No reboot before a reconnect was offered.** The stored rung leaves `observe` only when the reconnect was sent, suppressed
+in shadow mode, or held by a switch or a budget (`RECONNECT_HELD_BY`); a blocker that can pass keeps it there, past 900 s too.
+An action the app was not listening for goes through `releaseUnsent`, not `recordOutcome`: it is no attempt (§6).
+
 **Both pushers are bounded; launchd never starts a second instance of a running
 job, so one hung call silences a monitor for good** (dotfiles hit a 28 h freeze,
 2026-11-06). The heartbeat runs under `jobrun --timeout 45 --every 60` (cadence 60 s;

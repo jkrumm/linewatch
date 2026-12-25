@@ -5,7 +5,7 @@
  *
  * Separate from `watchdog.ts` because that file is a daemon: importing it starts it.
  */
-import type { ActionOutcome } from './watchdog-report.js'
+import type { LedgerOutcome } from './watchdog-ladder.js'
 
 /** Both sides of an action request: a login, a read and up to two writes, each its own request. */
 export const ACTION_TIMEOUT_MS = 30_000
@@ -74,9 +74,11 @@ export function keepLastRead<T>(
 export interface ActionAnswer {
   ok: boolean
   capability: 'live' | 'null'
-  outcome: ActionOutcome
+  outcome: LedgerOutcome
   detail: string
   steps: unknown[]
+  /** The connection was refused, so the request never left: no attempt, not even a declined one. */
+  notListening?: boolean
 }
 
 /**
@@ -97,7 +99,7 @@ export function answerFromStatus(status: number): ActionAnswer {
 
 /**
  * An action request that threw. A refused connection never carried the request,
- * so nothing was sent. A timeout or a socket lost afterwards is `unknown`, which
+ * so nothing was sent and `notListening` says so. A timeout or a socket lost afterwards is `unknown`, which
  * counts against the latch: the line may have been touched, and for a reboot
  * silence is the expected shape of success.
  */
@@ -109,5 +111,6 @@ export function answerFromError(error: unknown): ActionAnswer {
     outcome: refused ? 'not_executed' : 'unknown',
     detail: `${refused ? 'the API is not listening, nothing was sent' : 'no answer'}: ${error instanceof Error ? error.message : String(error)}`,
     steps: [],
+    notListening: refused,
   }
 }

@@ -143,7 +143,6 @@ describe('the fault the open ladder carries', () => {
       outageKey: 'wan:1',
       t0: 1,
       rung: 'reconnect' as const,
-      enteredAt: 1,
       settleUntil: null,
       announcedAt: null,
     },

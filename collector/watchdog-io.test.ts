@@ -83,6 +83,8 @@ describe('keepLastRead', () => {
 describe('an action request that did not answer 200', () => {
   test('403 sent nothing', () => {
     expect(ledgerOutcome(answerFromStatus(403))).toBe('not_executed')
+    // An answer, not a dead app: it still spends the budget.
+    expect(answerFromStatus(403).notListening).toBeUndefined()
   })
 
   test('a 500 may have come after the write, so it counts', () => {
@@ -96,6 +98,7 @@ describe('an action request that did not answer 200', () => {
     await closed.stop(true)
     const error = await fetch(url, { method: 'POST' }).catch((caught: unknown) => caught)
     expect(ledgerOutcome(answerFromError(error))).toBe('not_executed')
+    expect(answerFromError(error).notListening).toBe(true)
   })
 
   test('a socket lost after the request left stays unknown', async () => {

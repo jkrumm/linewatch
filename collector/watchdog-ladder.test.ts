@@ -6,6 +6,7 @@ import {
   DEFAULT_POLICY,
   newestHumanIntervention,
   recordOutcome,
+  releaseUnsent,
   type LadderOutcome,
   type AnchorState,
   type CarrierEvidence,
@@ -71,13 +72,12 @@ function ledger(over: Partial<Ledger> = {}): Ledger {
       outageKey: null,
       t0: null,
       rung: 'observe',
-      enteredAt: 0,
       settleUntil: null,
       announcedAt: null,
     },
     actions: [],
     pending: null,
-    v6: { lastUpTs: null, lastCheckedTs: null },
+    v6: { lastUpTs: null },
     postActionCooldownUntil: null,
     lastEscalationTs: null,
     consecutiveActions: 0,
@@ -142,7 +142,7 @@ function armedInput(over: Partial<LadderInput> = {}): LadderInput {
     }),
     self: self({ probeTs: now, wanAnchors: ALL_WAN_DOWN, v6: { target: 'v6', received: 0 } }),
     carrier: null,
-    ledger: ledger({ v6: { lastUpTs: now - 60_000, lastCheckedTs: now } }),
+    ledger: ledger({ v6: { lastUpTs: now - 60_000 } }),
     trusted: true,
     processStartedAt: now - 3_600_000,
     disarmed: false,
@@ -183,7 +183,7 @@ describe('classify', () => {
   test('an IPv6 anchor that has never answered is unknown, not down', () => {
     const input = armedInput({
       self: self({ wanAnchors: ALL_WAN_DOWN, v6: { target: 'v6', received: 0 } }),
-      ledger: ledger({ v6: { lastUpTs: null, lastCheckedTs: T0 } }),
+      ledger: ledger({ v6: { lastUpTs: null } }),
     })
     expect(classify(input)).toBe('wan_down_v6_unknown')
   })
@@ -192,7 +192,7 @@ describe('classify', () => {
     const now = T0 + 250_000
     const input = armedInput({
       self: self({ wanAnchors: ALL_WAN_DOWN, v6: { target: 'v6', received: null } }),
-      ledger: ledger({ v6: { lastUpTs: now - 60_000, lastCheckedTs: now } }),
+      ledger: ledger({ v6: { lastUpTs: now - 60_000 } }),
     })
     expect(classify(input)).toBe('wan_down_v6_unknown')
   })
@@ -201,7 +201,7 @@ describe('classify', () => {
     const now = T0 + 250_000
     const input = armedInput({
       self: self({ wanAnchors: ALL_WAN_DOWN, v6: { target: 'v6', received: 0 } }),
-      ledger: ledger({ v6: { lastUpTs: now - 2 * 86_400_000, lastCheckedTs: now } }),
+      ledger: ledger({ v6: { lastUpTs: now - 2 * 86_400_000 } }),
     })
     expect(classify(input)).toBe('wan_down_v6_unknown')
   })
@@ -389,13 +389,13 @@ describe('decide', () => {
     }))
     const decision = decide({
       ...input,
-      ledger: ledger({ actions, v6: { lastUpTs: input.now, lastCheckedTs: input.now } }),
+      ledger: ledger({ actions, v6: { lastUpTs: input.now } }),
     })
     expect(decision.blockedBy).toContain('reconnect_rate_limit')
   })
 })
 
-function rebootDue(over: Partial<LadderInput> = {}): LadderInput {
+function rebootDue(announcedAt: number | null = null): LadderInput {
   const input = armedInput()
   const now = T0 + DEFAULT_POLICY.rebootAtS * 1000 + 5_000
   return {
@@ -410,13 +410,11 @@ function rebootDue(over: Partial<LadderInput> = {}): LadderInput {
         outageKey: `wan:${T0}`,
         t0: T0,
         rung: 'reconnect',
-        enteredAt: T0,
         settleUntil: null,
-        announcedAt: null,
+        announcedAt,
       },
-      v6: { lastUpTs: now - 60_000, lastCheckedTs: now },
+      v6: { lastUpTs: now - 60_000 },
     }),
-    ...over,
   }
 }
 
@@ -552,49 +550,108 @@ function atOutage(
       ongoingWanOutage: { startedAt, cycles },
     },
     self: { ...input.self!, probeTs: now },
-    ledger: ledger({ v6: { lastUpTs: now - 60_000, lastCheckedTs: now } }),
+    ledger: ledger({ v6: { lastUpTs: now - 60_000 } }),
     heldTicks: Math.min(cycles * 2, 20),
     ...over,
   }
 }
 
+interface Tick {
+  atS: number
+  out: LadderOutcome
+  /** What is on disk after the tick, the executor's answer included. */
+  ledger: Ledger
+}
+
+/** The WAN down and the gateway clean, with the outage row the record would hold. */
+function wanDown(now: number, startedAt = T0): Partial<LadderInput> {
+  return {
+    record: record({
+      newestSampleTs: now - 10_000,
+      wanAnchors: ALL_WAN_DOWN,
+      ongoingWanOutage: { startedAt, cycles: Math.floor((now - startedAt) / 30_000) },
+    }),
+    self: self({ probeTs: now, wanAnchors: ALL_WAN_DOWN, v6: { target: 'v6', received: 0 } }),
+  }
+}
+
+function lineUp(now: number): Partial<LadderInput> {
+  return { record: record({ newestSampleTs: now - 10_000 }), self: self({ probeTs: now }) }
+}
+
+/** On another uplink: the home gateway is out of reach, and its row has been open since T0. */
+function away(now: number): Partial<LadderInput> {
+  return {
+    record: record({
+      newestSampleTs: now - 10_000,
+      onHomeLine: false,
+      gateway: { target: 'gateway', received: 0 },
+      ongoingGatewayOutage: { startedAt: T0 },
+    }),
+    self: self({
+      probeTs: now,
+      onHomeLine: 0,
+      pathClass: 'wifi',
+      gateway: { target: 'gateway', received: 0 },
+    }),
+  }
+}
+
 /**
- * The ladder walked tick by tick, each tick's ledger fed into the next, so the
- * rungs are reached the way the running process reaches them. Returns every
- * action it would have taken, with the elapsed second it took it.
+ * The ladder walked tick by tick the way the runner does it: each tick's ledger feeds the
+ * next, the class is counted from the first tick, and every action is answered. `appDead`
+ * is the app not listening at the action.
  */
-function walk(outageEndS: number): Array<[number, string]> {
+function walk(options: {
+  fromS?: number
+  untilS: number
+  at: (atS: number, now: number) => Partial<LadderInput>
+  appDead?: (atS: number) => boolean
+  start?: Ledger
+}): Tick[] {
   const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true, rebootEnabled: true }
   const carrier = { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 }
-  let state = ledger({ v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 } })
-  const fired: Array<[number, string]> = []
-  for (let elapsed = 0; elapsed <= 330; elapsed += 15) {
-    const now = T0 + elapsed * 1000
-    const input =
-      elapsed < outageEndS
-        ? atOutage(T0, elapsed, { policy, carrier, ledger: state })
-        : armedInput({
-            now,
-            policy,
-            carrier,
-            ledger: state,
-            record: record({ newestSampleTs: now - 10_000 }),
-            self: self({ probeTs: now }),
-            heldTicks: 0,
-          })
-    const out = decide(input)
-    if (out.action !== 'none') fired.push([elapsed, out.action])
-    state =
-      out.action === 'reconnect' || out.action === 'reboot'
-        ? recordOutcome(out.ledger, {
-            ts: now,
-            kind: out.action,
-            outageKey: out.outageKey ?? `wan:${T0}`,
-            outcome: 'executed',
-          })
-        : out.ledger
+  let state = options.start ?? ledger({ v6: { lastUpTs: T0 - 60_000 } })
+  let heldClass: string | null = null
+  let heldTicks = 0
+  const ticks: Tick[] = []
+  for (let atS = options.fromS ?? 0; atS <= options.untilS; atS += 15) {
+    const now = T0 + atS * 1000
+    const input = armedInput({
+      now,
+      policy,
+      carrier,
+      processStartedAt: T0 - 3_600_000,
+      ...options.at(atS, now),
+      ledger: state,
+      heldTicks: 0,
+    })
+    const seen = classify(input)
+    heldTicks = seen === heldClass ? heldTicks + 1 : 1
+    heldClass = seen
+    const out = decide({ ...input, heldTicks })
+    state = out.ledger
+    if (out.action === 'reconnect' || out.action === 'reboot') {
+      state =
+        options.appDead?.(atS) === true
+          ? releaseUnsent(state)
+          : recordOutcome(state, {
+              ts: now,
+              kind: out.action,
+              outageKey: out.outageKey ?? 'none',
+              outcome: 'executed',
+            })
+    }
+    ticks.push({ atS, out, ledger: state })
   }
-  return fired
+  return ticks
+}
+
+/** Every action the walk took, with the second it took it. */
+function actions(ticks: readonly Tick[]): Array<[number, string]> {
+  return ticks
+    .filter((tick) => tick.out.action !== 'none')
+    .map((tick) => [tick.atS, tick.out.action])
 }
 
 /**
@@ -604,45 +661,11 @@ function walk(outageEndS: number): Array<[number, string]> {
  * is: one event it should act on, three it must leave alone.
  */
 describe('replaying the record', () => {
-  /** The spec's timeline for a full WAN outage: reconnect at 180 s, announce at 270 s, reboot at 330 s. */
-  test('a full WAN outage walks reconnect at 180s, announce at 270s, reboot at 330s', () => {
-    expect(walk(Infinity)).toEqual([
-      [180, 'reconnect'],
-      [270, 'announce'],
-      [330, 'reboot'],
-    ])
-  })
-
-  /** Nine of the ten self-healed outages in the record ended within 180 s. A 180 s self-heal must not reach a rung. */
+  /** Nine of the ten self-healed outages in the record ended within 180 s, the two 90 s ones among them. */
   test('a 180s self-healing outage triggers no action', () => {
-    expect(walk(180)).toEqual([])
-  })
-
-  /** 2026-08-01 10:09:04 → 10:30:34. 1290 s. Ended only when a human rebooted the router. */
-  test('fires on the 2026-08-01 outage, at 180s of a 1290s event', () => {
-    expect(decide(atOutage(T0, 179)).action).toBe('none')
-    const armed = decide(atOutage(T0, 185))
-    expect(armed.blockedBy).toEqual([])
-    expect(armed.action).toBe('reconnect')
-  })
-
-  /** 2026-07-30 12:07:51 → 12:09:21. 90 s. IPv4 back 14–16 s after showtime, no intervention. */
-  test('does not fire on the 07-30 outage, which healed itself in 90s', () => {
-    for (const elapsed of [30, 60, 90]) {
-      const decision = decide(atOutage(Date.UTC(2026, 6, 30, 12, 7, 51), elapsed))
-      expect(decision.action).toBe('none')
-    }
-  })
-
-  /**
-   * 2026-08-01 12:28:35 → 12:30:05. 90 s, ppp0's counters reset 4.74 GB → 2.4 MB,
-   * recovered on its own. Recorded while this watchdog was being written, which
-   * is the third independent confirmation that 180 s is not too long a wait.
-   */
-  test('does not fire on the 08-01 12:28 outage, which also healed itself in 90s', () => {
-    for (const elapsed of [30, 60, 90]) {
-      expect(decide(atOutage(Date.UTC(2026, 7, 1, 12, 28, 35), elapsed)).action).toBe('none')
-    }
+    expect(
+      actions(walk({ untilS: 330, at: (atS, now) => (atS < 180 ? wanDown(now) : lineUp(now)) })),
+    ).toEqual([])
   })
 
   /** 2026-07-31 06:07–07:15: six cycles over en1. Not this line, however bad the numbers look. */
@@ -819,7 +842,7 @@ describe('the ledger the decision writes', () => {
       armedInput({
         ledger: ledger({
           healthySince: T0,
-          v6: { lastUpTs: T0 + 190_000, lastCheckedTs: T0 + 250_000 },
+          v6: { lastUpTs: T0 + 190_000 },
         }),
       }),
     )
@@ -917,7 +940,6 @@ describe('the ledger the decision writes', () => {
             outageKey: `wan:${T0}`,
             t0: T0,
             rung: 'reboot',
-            enteredAt: T0,
             settleUntil: null,
             announcedAt: null,
           },
@@ -947,7 +969,6 @@ describe('the ledger the decision writes', () => {
       outageKey: `wan:${T0}`,
       t0: T0,
       rung: 'reconnect' as const,
-      enteredAt: T0,
       settleUntil: null,
       announcedAt: null,
     }
@@ -1088,7 +1109,6 @@ describe('the ledger the decision writes', () => {
     )
     expect(out.outageClass).toBe('v4_only_down')
     expect(out.ledger.v6.lastUpTs).toBe(now)
-    expect(out.ledger.v6.lastCheckedTs).toBe(now)
   })
 
   test('an unanswered v6 anchor updates the check time but not the baseline', () => {
@@ -1096,11 +1116,10 @@ describe('the ledger the decision writes', () => {
     const out = decide(
       armedInput({
         now,
-        ledger: ledger({ v6: { lastUpTs: T0 - 10_000, lastCheckedTs: T0 - 10_000 } }),
+        ledger: ledger({ v6: { lastUpTs: T0 - 10_000 } }),
       }),
     )
     expect(out.ledger.v6.lastUpTs).toBe(T0 - 10_000)
-    expect(out.ledger.v6.lastCheckedTs).toBe(now)
   })
 
   test('action history is pruned past every window that reads it', () => {
@@ -1128,6 +1147,7 @@ describe('the ledger the decision writes', () => {
     const out = decide(
       armedInput({
         now,
+        ledger: rebootDue().ledger,
         record: record({
           newestSampleTs: now,
           wanAnchors: ALL_WAN_DOWN,
@@ -1169,7 +1189,6 @@ const exhausted = (over: Partial<LadderInput>) =>
           outageKey: `wan:${T0}`,
           t0: T0,
           rung: 'reconnect',
-          enteredAt: T0,
           settleUntil: null,
           announcedAt: null,
         },
@@ -1245,7 +1264,6 @@ describe('closing a write-ahead entry', () => {
       outageKey: `wan:${T0}`,
       t0: T0,
       rung: 'reconnect',
-      enteredAt: T0,
       settleUntil: T0 + 270_000,
       announcedAt: null,
     },
@@ -1308,7 +1326,6 @@ describe('a recovery has to hold', () => {
     outageKey: `wan:${T0}`,
     t0: T0,
     rung: 'observe' as const,
-    enteredAt: T0,
     settleUntil: null,
     announcedAt: null,
   }
@@ -1493,7 +1510,7 @@ describe('preconditions that had no test', () => {
       armedInput({
         ledger: ledger({
           postActionCooldownUntil: armedNow + 60_000,
-          v6: { lastUpTs: armedNow, lastCheckedTs: armedNow },
+          v6: { lastUpTs: armedNow },
         }),
       }),
     )
@@ -1571,7 +1588,6 @@ describe('preconditions that had no test', () => {
           outageKey: `wan:${T0}`,
           t0: T0,
           rung: 'reconnect',
-          enteredAt: T0,
           settleUntil: null,
           announcedAt: null,
         },
@@ -1585,34 +1601,9 @@ describe('preconditions that had no test', () => {
   })
 })
 
-function rebootDueAnnounced(over: Partial<LadderInput> = {}): LadderInput {
-  const input = armedInput()
-  const now = T0 + DEFAULT_POLICY.rebootAtS * 1000 + 5_000
-  return {
-    ...input,
-    now,
-    policy: { ...DEFAULT_POLICY, armed: true, rebootEnabled: true },
-    record: { ...input.record!, newestSampleTs: now - 10_000 },
-    self: { ...input.self!, probeTs: now },
-    carrier: { stale: false, lineStatus: 'Up', showtimeStartS: 4000, freshPollAgeS: 10 },
-    ledger: ledger({
-      ladder: {
-        outageKey: `wan:${T0}`,
-        t0: T0,
-        rung: 'reconnect',
-        enteredAt: T0,
-        settleUntil: null,
-        announcedAt: T0 + 200_000,
-      },
-      v6: { lastUpTs: now - 60_000, lastCheckedTs: now },
-    }),
-    ...over,
-  }
-}
-
 describe('the reboot budget, which nothing asserted', () => {
   test('two reboots in a day is the cap, and the third is refused', () => {
-    const input = rebootDueAnnounced()
+    const input = rebootDue(T0 + 200_000)
     const actions = [1, 2].map((i) => ({
       ts: input.now - i * 7 * 3_600_000,
       kind: 'reboot' as const,
@@ -1625,7 +1616,7 @@ describe('the reboot budget, which nothing asserted', () => {
   })
 
   test('an armed reboot with one earlier reboot inside the day still fires', () => {
-    const input = rebootDueAnnounced()
+    const input = rebootDue(T0 + 200_000)
     const earlier = {
       ts: input.now - 7 * 3_600_000,
       kind: 'reboot' as const,
@@ -1650,7 +1641,7 @@ describe('the reboot budget, which nothing asserted', () => {
   })
 
   test('two reboots closer together than six hours is refused on spacing alone', () => {
-    const input = rebootDueAnnounced()
+    const input = rebootDue(T0 + 200_000)
     const actions = [
       {
         ts: input.now - 3_600_000,
@@ -1670,7 +1661,7 @@ describe('the reboot budget, which nothing asserted', () => {
   test('an action that never reached the line spends no budget', () => {
     // `recordOutcome` gives the latch increment back for these; the rate limits
     // read the actions array directly, so this asserts the other half.
-    const input = rebootDueAnnounced()
+    const input = rebootDue(T0 + 200_000)
     const actions = [1, 2].map((i) => ({
       ts: input.now - i * 7 * 3_600_000,
       kind: 'reboot' as const,
@@ -1710,11 +1701,10 @@ describe('the windows that hold a rung shut', () => {
             outageKey: `wan:${T0}`,
             t0: T0,
             rung: 'reconnect',
-            enteredAt: T0,
             settleUntil: null,
             announcedAt: null,
           },
-          v6: { lastUpTs: now - 60_000, lastCheckedTs: now },
+          v6: { lastUpTs: now - 60_000 },
         }),
       }),
     )
@@ -1744,11 +1734,10 @@ describe('the windows that hold a rung shut', () => {
             outageKey: `wan:${T0}`,
             t0: T0,
             rung: 'reboot',
-            enteredAt: T0,
             settleUntil: null,
             announcedAt: null,
           },
-          v6: { lastUpTs: now - 60_000, lastCheckedTs: now },
+          v6: { lastUpTs: now - 60_000 },
         }),
       }),
     )
@@ -1771,7 +1760,7 @@ describe('the windows that hold a rung shut', () => {
             outcome: 'executed',
           },
         ],
-        v6: { lastUpTs: input.now, lastCheckedTs: input.now },
+        v6: { lastUpTs: input.now },
       }),
     })
     expect(out.blockedBy).toContain('reconnect_min_interval')
@@ -1806,7 +1795,7 @@ describe('replaying the 2026-11-22 outage', () => {
     const refuse = over.refuse ?? true
     const manualRestart = over.manualRestart ?? true
     let current = ledger({
-      v6: { lastUpTs: START - 60_000, lastCheckedTs: START },
+      v6: { lastUpTs: START - 60_000 },
     })
     const result: Replay = {
       ledger: current,
@@ -1964,7 +1953,7 @@ describe('replaying the 2026-11-22 outage', () => {
     } = {},
   ): Ledger {
     const policy = { ...DEFAULT_POLICY, armed: false }
-    let current = ledger({ v6: { lastUpTs: START - 60_000, lastCheckedTs: START } })
+    let current = ledger({ v6: { lastUpTs: START - 60_000 } })
     for (let index = 0; index < ticks; index += 1) {
       const now = START + (12 + index * 15) * 1000
       const seen = reading(index)
@@ -2083,7 +2072,6 @@ describe('attributing a recovery', () => {
       outageKey: 'wan:1',
       t0: 1,
       rung: 'reconnect',
-      enteredAt: 1,
       settleUntil: null,
       announcedAt: null,
     },
@@ -2143,7 +2131,7 @@ describe('replaying the 2026-11-27 outage', () => {
     carrierAt?: (elapsed: number) => CarrierEvidence | null
     policy?: WatchdogPolicy
   }): Walked {
-    let state = ledger({ v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 } })
+    let state = ledger({ v6: { lastUpTs: T0 - 60_000 } })
     const walked: Walked = { fired: [], states: new Map() }
     for (let elapsed = 0; elapsed <= options.untilS; elapsed += 15) {
       const now = T0 + elapsed * 1000
@@ -2263,12 +2251,11 @@ describe('replaying the 2026-11-27 outage', () => {
         capability: 'null',
         carrier: freshCarrier,
         ledger: ledger({
-          v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 },
+          v6: { lastUpTs: T0 - 60_000 },
           ladder: {
             outageKey: `wan:${T0}`,
             t0: T0,
             rung: 'reconnect',
-            enteredAt: T0,
             settleUntil: null,
             announcedAt: T0 + 270_000,
           },
@@ -2299,13 +2286,12 @@ describe('replaying the 2026-11-27 outage', () => {
 
   test('a reboot that already fired is not repeated by exhaustion', () => {
     const attempted = ledger({
-      v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 },
+      v6: { lastUpTs: T0 - 60_000 },
       actions: [{ ts: T0 + 330_000, kind: 'reboot', outageKey: `wan:${T0}`, outcome: 'unknown' }],
       ladder: {
         outageKey: `wan:${T0}`,
         t0: T0,
         rung: 'reboot',
-        enteredAt: T0,
         settleUntil: null,
         announcedAt: T0 + 270_000,
       },
@@ -2372,7 +2358,7 @@ describe('a record anchor older than the stale bound is no evidence', () => {
 
   test('walked tick by tick, the reconnect rung is authorised at observeS', () => {
     const policy: WatchdogPolicy = { ...DEFAULT_POLICY, armed: true }
-    let state = ledger({ v6: { lastUpTs: T0 - 60_000, lastCheckedTs: T0 - 60_000 } })
+    let state = ledger({ v6: { lastUpTs: T0 - 60_000 } })
     let t0: number | null = null
     let firedAtS: number | null = null
     for (let tick = 0; tick < 30 && firedAtS === null; tick++) {
@@ -2442,7 +2428,7 @@ describe('the probe and the record contradicting each other', () => {
     ticks: number,
     over: (tick: number, now: number) => Partial<LadderInput> = () => ({}),
   ) {
-    let state = ledger({ v6: { lastUpTs: T0, lastCheckedTs: T0 } })
+    let state = ledger({ v6: { lastUpTs: T0 } })
     const out: LadderOutcome[] = []
     for (let tick = 0; tick < ticks; tick++) {
       const now = T0 + tick * 15_000
@@ -2607,5 +2593,255 @@ describe('the probe and the record contradicting each other', () => {
       sourcesDisagree: true,
     })
     expect(message).toContain('own probe all-down, record up')
+  })
+})
+
+/**
+ * The reboot is never reached before a reconnect was sent, or held by a switch or a budget.
+ * Each walk is a path on which the ladder used to skip it.
+ */
+describe('the reconnect comes before the reboot, however the outage is met', () => {
+  const at = (ticks: readonly Tick[], atS: number): Tick => ticks.find((tick) => tick.atS === atS)!
+  const kinds = (ticks: readonly Tick[]) => actions(ticks).map(([, action]) => action)
+
+  test('an outage first seen at 1000s still starts with the reconnect', () => {
+    const ticks = walk({ fromS: 1_000, untilS: 1_200, at: (_, now) => wanDown(now) })
+    expect(actions(ticks)).toEqual([
+      [1_015, 'reconnect'],
+      [1_105, 'announce'],
+      // Past 900 s the page goes out during the announce lead.
+      [1_120, 'escalate'],
+      [1_165, 'reboot'],
+    ])
+  })
+
+  test('a process one tick old pages, then reconnects before any reboot', () => {
+    const ticks = walk({
+      fromS: 1_000,
+      untilS: 1_400,
+      at: (_, now) => ({ ...wanDown(now), processStartedAt: T0 + 985_000 }),
+    })
+    expect(actions(ticks)).toEqual([
+      [1_015, 'escalate'],
+      [1_105, 'reconnect'],
+      [1_195, 'announce'],
+      [1_255, 'reboot'],
+    ])
+    // The page does not count as the reconnect having been offered.
+    expect(at(ticks, 1_015).ledger.ladder.rung).toBe('observe')
+    expect(at(ticks, 1_015).out.note).toContain('process_too_young')
+  })
+
+  test('a reconnect that stays blocked past 900s pages once and is never skipped', () => {
+    const ticks = walk({ untilS: 1_500, at: (_, now) => ({ ...wanDown(now), canRecord: false }) })
+    expect(actions(ticks)).toEqual([[900, 'escalate']])
+    expect(at(ticks, 1_500).ledger.ladder.rung).toBe('observe')
+    expect(at(ticks, 1_500).out).toMatchObject({ rung: 'reconnect', state: 'blocked' })
+  })
+
+  test('a budget that holds the reconnect counts as offered, and the reboot follows', () => {
+    const spent = { ts: T0 - 600_000, kind: 'reconnect' as const, outageKey: 'wan:earlier' }
+    const ticks = walk({
+      untilS: 400,
+      start: ledger({
+        v6: { lastUpTs: T0 - 60_000 },
+        actions: [{ ...spent, outcome: 'executed' }],
+      }),
+      at: (_, now) => wanDown(now),
+    })
+    expect(kinds(ticks)).toEqual(['announce', 'reboot'])
+    expect(at(ticks, 180).ledger.ladder.rung).toBe('reconnect')
+  })
+
+  test('a stale record lends no cycle count: the reconnect waits for eight held ticks', () => {
+    const ticks = walk({
+      fromS: 1_000,
+      untilS: 1_150,
+      at: (_, now) => ({
+        ...wanDown(now),
+        record: { ...wanDown(now).record!, newestSampleTs: now - 300_000 },
+      }),
+    })
+    expect(at(ticks, 1_015).out.blockedBy).toEqual(['insufficient_cycles'])
+    expect(actions(ticks)).toEqual([
+      [1_015, 'escalate'],
+      [1_105, 'reconnect'],
+    ])
+  })
+
+  test('a fresh record whose WAN samples are stale lends no cycle count either', () => {
+    const input = armedInput({ heldTicks: 2 })
+    const stale = ALL_WAN_DOWN.map((anchor) => ({ ...anchor, ts: input.now - 300_000 }))
+    expect(decide(input).blockedBy).toEqual([])
+    expect(
+      decide({ ...input, record: { ...input.record!, wanAnchors: stale } }).blockedBy,
+    ).toContain('insufficient_cycles')
+  })
+
+  test('one unmeasured tick while the reconnect waits does not spend it', () => {
+    const ticks = walk({
+      untilS: 400,
+      at: (atS, now) =>
+        atS === 180
+          ? {
+              ...wanDown(now),
+              self: self({ probeTs: now, wanAnchors: [{ target: 'cloudflare', received: null }] }),
+            }
+          : wanDown(now),
+    })
+    expect(at(ticks, 180).out.blockedBy).toContain('self_unmeasured')
+    expect(at(ticks, 180).ledger.ladder.rung).toBe('observe')
+    expect(kinds(ticks)).toEqual(['reconnect', 'announce', 'reboot'])
+  })
+
+  test('a disarm file set at 100s and removed at 400s leaves the reconnect first', () => {
+    const ticks = walk({
+      untilS: 600,
+      at: (atS, now) => ({ ...wanDown(now), disarmed: atS >= 100 && atS < 400 }),
+    })
+    expect(actions(ticks)).toEqual([
+      [405, 'reconnect'],
+      [495, 'announce'],
+      [555, 'reboot'],
+    ])
+  })
+
+  describe('the app is not listening when the reconnect is due', () => {
+    /** No outage row, so T0 is the second tick and the reconnect comes due at 195s. */
+    const v4Down = (now: number): Partial<LadderInput> => ({
+      record: null,
+      self: self({ probeTs: now, wanAnchors: ALL_WAN_DOWN }),
+    })
+    const appDead = (atS: number) => atS === 195
+
+    test('v4_only_down: the reconnect goes out one settle window later', () => {
+      const ticks = walk({ untilS: 300, at: (_, now) => v4Down(now), appDead })
+      expect(ticks[0]?.out.outageClass).toBe('v4_only_down')
+      expect(actions(ticks)).toEqual([
+        [195, 'reconnect'],
+        [285, 'reconnect'],
+      ])
+      const dead = at(ticks, 195).ledger
+      expect(dead.pending).toBeNull()
+      expect(dead.actions).toEqual([])
+      expect(dead.consecutiveActions).toBe(0)
+      expect(dead.ladder.settleUntil).toBe(T0 + 285_000)
+      expect(at(ticks, 285).ledger.actions).toHaveLength(1)
+    })
+
+    test('full_wan_down: the unsent reconnect is not passed over for the reboot', () => {
+      const ticks = walk({
+        untilS: 450,
+        at: (_, now) => wanDown(now),
+        appDead: (atS) => atS === 180,
+      })
+      expect(actions(ticks)).toEqual([
+        [180, 'reconnect'],
+        [270, 'reconnect'],
+        [360, 'announce'],
+        [420, 'reboot'],
+      ])
+    })
+
+    test('a second outage within the hour still gets its reconnect', () => {
+      const ticks = walk({
+        untilS: 900,
+        at: (atS, now) => (atS >= 210 && atS < 600 ? lineUp(now) : v4Down(now)),
+        appDead,
+      })
+      // The second outage is confirmed at 615 s.
+      expect(actions(ticks)).toEqual([
+        [195, 'reconnect'],
+        [795, 'reconnect'],
+      ])
+    })
+  })
+})
+
+describe('a ladder that opened while the home line was not measured', () => {
+  const HOUR_S = 3_600
+  const gatewayDown = (now: number): Partial<LadderInput> => ({
+    record: record({
+      newestSampleTs: now - 10_000,
+      gateway: { target: 'gateway', received: 0 },
+      wanAnchors: ALL_WAN_DOWN,
+      ongoingGatewayOutage: { startedAt: T0 },
+    }),
+    self: self({
+      probeTs: now,
+      gateway: { target: 'gateway', received: 0 },
+      wanAnchors: ALL_WAN_DOWN,
+    }),
+  })
+
+  test('an hour away raises no rung and reads as no router restart', () => {
+    const last = walk({ untilS: HOUR_S, at: (_, now) => away(now) }).at(-1)!
+    expect(last.out.outageClass).toBe('off_home_line')
+    expect(last.ledger.ladder.rung).toBe('observe')
+    expect(last.ledger.ladder.externalRestartAt ?? null).toBeNull()
+  })
+
+  test('a null vantage still counts as gateway loss, as in a real router reboot', () => {
+    const ticks = walk({
+      untilS: 60,
+      at: (_, now) => ({
+        ...gatewayDown(now),
+        self: { ...gatewayDown(now).self!, onHomeLine: null },
+      }),
+    })
+    expect(ticks.at(-1)?.ledger.ladder.externalRestartAt).toBe(T0 + 15_000)
+  })
+
+  test('a dead WAN after it gets its own clock, no early page and its own duration', () => {
+    const start = T0 + HOUR_S * 1000
+    const ticks = walk({
+      untilS: HOUR_S + 400,
+      at: (atS, now) => {
+        if (atS < HOUR_S) return away(now)
+        return atS < HOUR_S + 240 ? wanDown(now, start) : lineUp(now)
+      },
+    })
+    expect(actions(ticks)).toEqual([[HOUR_S + 180, 'reconnect']])
+    expect(ticks.find((tick) => tick.out.closed !== null)?.out.closed).toMatchObject({
+      outageKey: `wan:${start}`,
+      outageClass: 'full_wan_down',
+      t0: start,
+      durationS: 240,
+      endedBy: 'reconnect',
+    })
+  })
+
+  test('a dead gateway after it pages 900s later, not at once, and is noted as itself', () => {
+    const ticks = walk({
+      untilS: HOUR_S + 1_100,
+      at: (atS, now) => {
+        if (atS < HOUR_S) return away(now)
+        return atS < HOUR_S + 1_000 ? gatewayDown(now) : lineUp(now)
+      },
+    })
+    // Confirmed on the second tick, which is the new T0: the gateway row is as old as the time away.
+    expect(actions(ticks)).toEqual([[HOUR_S + 15 + 900, 'escalate']])
+    expect(ticks.find((tick) => tick.out.closed !== null)?.out.closed).toMatchObject({
+      outageClass: 'local_link_down',
+      t0: T0 + (HOUR_S + 15) * 1000,
+    })
+  })
+
+  test('an unconfirmed class does not restart it', () => {
+    const ticks = walk({
+      untilS: 330,
+      at: (atS, now) => (atS === 300 ? wanDown(now, now) : away(now)),
+    })
+    expect(ticks.at(-1)?.ledger.ladder.t0).toBe(ticks[1]?.ledger.ladder.t0 ?? null)
+    expect(ticks.at(-1)?.ledger.ladder.outageClass).toBe('off_home_line')
+  })
+
+  test('a ledger with a t0 and a rung but no class keeps both', () => {
+    const old = rebootDue().ledger
+    expect(old.ladder.outageClass).toBeUndefined()
+    const out = decide({ ...rebootDue(), ledger: old })
+    expect(out.ledger.ladder).toMatchObject({ t0: T0, outageKey: `wan:${T0}` })
+    expect(out.t0).toBe(T0)
+    expect(out.action).toBe('announce')
   })
 })

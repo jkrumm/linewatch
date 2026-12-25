@@ -28,12 +28,6 @@ export function readRequestHeaders(actor: string): Record<string, string> {
   return { [ACTOR_HEADER]: actor }
 }
 
-/** What the two action routes can answer. Mirrors `ActionResult['outcome']`. */
-export type ActionOutcome = LedgerOutcome
-
-/** What the ledger records. Mirrors `LedgerAction['outcome']`. */
-export type RecordedOutcome = LedgerOutcome
-
 /**
  * Map the executor's answer onto the ledger's five outcomes.
  *
@@ -56,7 +50,7 @@ export type RecordedOutcome = LedgerOutcome
  * A `null` answer means the request itself never completed, which is the same
  * ambiguity and gets the same conservative reading.
  */
-export function ledgerOutcome(answer: { outcome: ActionOutcome } | null): RecordedOutcome {
+export function ledgerOutcome(answer: { outcome: LedgerOutcome } | null): LedgerOutcome {
   if (answer === null) return 'unknown'
   switch (answer.outcome) {
     case 'refused':
@@ -70,7 +64,7 @@ export function ledgerOutcome(answer: { outcome: ActionOutcome } | null): Record
 }
 
 /** Only an attempt that reached the line is an `intervention`; everything else is a `note`. */
-export function eventKindFor(outcome: RecordedOutcome): 'intervention' | 'note' {
+export function eventKindFor(outcome: LedgerOutcome): 'intervention' | 'note' {
   return outcome === 'not_executed' || outcome === 'refused' ? 'note' : 'intervention'
 }
 

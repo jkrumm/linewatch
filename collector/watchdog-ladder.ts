@@ -349,15 +349,15 @@ export interface Ledger {
     outageKey: string | null
     t0: number | null
     rung: Rung
-    enteredAt: number
     settleUntil: number | null
     announcedAt: number | null
     /**
      * The three fields below are optional because a ledger written before they
      * existed must still load: reading it as untrusted would stand the whole
-     * watchdog down over a field that only feeds a summary.
+     * watchdog down over a field it can do without.
      *
-     * The class the ladder opened on.
+     * The class the ladder opened on. Read twice: for the summary, and to tell a ladder
+     * that opened while the home line was not being measured (`restartLadder`).
      */
     outageClass?: OutageClass | null
     /**
@@ -375,7 +375,7 @@ export interface Ledger {
     kind: 'reconnect' | 'reboot'
     outageKey: string
   } | null
-  v6: { lastUpTs: number | null; lastCheckedTs: number | null }
+  v6: { lastUpTs: number | null }
   postActionCooldownUntil: number | null
   lastEscalationTs: number | null
   /** Actions taken with no sustained recovery between them. Reaching the cap self-disarms. */
@@ -475,7 +475,6 @@ export interface LadderDecision {
   t0: number | null
   outageKey: string | null
   rung: Rung
-  nextEvaluationAt: number
   note: string
 }
 
@@ -819,13 +818,16 @@ function reachedTheLine(action: LedgerAction): boolean {
  * The record's open gateway-outage row is deliberately not consulted: `classify`
  * does not, and a row that outlives the gateway's return must not hold a run open
  * past a tick that measured it reachable.
- * `unknown` is a tick nothing measured.
+ * `unknown` is a tick nothing measured, or one taken while the mini was on another
+ * uplink (`onHomeLine` 0): the home router is then out of reach, not restarted. A null
+ * vantage still counts, because it is what a real router reboot looks like.
  */
 function gatewayReading(
   input: Pick<LadderInput, 'self' | 'record' | 'policy' | 'now'>,
 ): 'unreachable' | 'reachable' | 'unknown' {
   const self = measuredSelf(input.self)
   const record = freshRecord(input)
+  if (input.self?.onHomeLine === 0 || record?.onHomeLine === false) return 'unknown'
   const recordGateway = record?.gateway ?? null
   if (
     (self !== null && self.gateway.received === 0) ||
@@ -1019,22 +1021,24 @@ function sharedBlockers(input: LadderInput, outageClass: OutageClass): string[] 
   return blocked
 }
 
-function reconnectBlockers(input: LadderInput, _t0: number): string[] {
-  const { policy, ledger, now, record } = input
+function reconnectBlockers(input: LadderInput): string[] {
+  const { policy, ledger, now } = input
   const blocked: string[] = []
 
   // No `observe_window` blocker here, and its absence is deliberate. One lived
-  // here and could never fire: this function is only called from the branch
-  // guarded by `downForS >= policy.observeS`, and `downForS` is computed from
-  // the same `t0` passed in — so the check was the exact negation of its own
-  // caller's condition. It read as defence in depth and was dead code claiming
-  // to be a precondition, which is the same class of defect as the two the
-  // record-evidence fields left unreachable. The branch is the gate.
+  // here and could never fire: this function is only called from branches
+  // guarded by `downForS >= policy.observeS`, so the check was the exact
+  // negation of its caller's condition. It read as defence in depth and was dead
+  // code claiming to be a precondition, which is the same class of defect as the
+  // two the record-evidence fields left unreachable. The branch is the gate.
 
   // The belt on the timer's braces: the clock says "long enough", the cycle
   // count says "and we measured it that many times". They disagree exactly when
   // the collector was down for part of the window — which is when acting is wrong.
-  const cycles = record?.ongoingWanOutage?.cycles ?? 0
+  // So a stale record's count, or one with no fresh WAN sample behind it, is 0.
+  const record = freshRecord(input)
+  const cycles =
+    record !== null && record.wanAnchors.length > 0 ? (record.ongoingWanOutage?.cycles ?? 0) : 0
   if (cycles < 8 && input.heldTicks < 8) blocked.push('insufficient_cycles')
 
   const last = lastActionTs(ledger, 'reconnect')
@@ -1046,7 +1050,7 @@ function reconnectBlockers(input: LadderInput, _t0: number): string[] {
   return blocked
 }
 
-function rebootBlockers(input: LadderInput, t0: number, outageClass: OutageClass): string[] {
+function rebootBlockers(input: LadderInput, outageClass: OutageClass): string[] {
   const { policy, ledger, now } = input
   const blocked: string[] = []
 
@@ -1101,7 +1105,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
     outageKey: ledger.ladder.outageKey,
     rung: ledger.ladder.rung,
   }
-  const tick = now + policy.tickMs
 
   // Crash reconciliation, before anything else: a pending action written but not
   // confirmed is treated as having FIRED. That is the deliberate inverse of the
@@ -1114,7 +1117,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: 'none',
       shadow: false,
       blockedBy: ['action_pending'],
-      nextEvaluationAt: tick,
       note: `reconciling a ${ledger.pending.kind} that was written but not confirmed — counted as fired`,
     }
   }
@@ -1128,7 +1130,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
         action: 'none',
         shadow: false,
         blockedBy: [],
-        nextEvaluationAt: tick,
         note: 'healthy',
       }
     }
@@ -1145,7 +1146,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
         action: 'none',
         shadow: false,
         blockedBy: ['recovery_not_sustained'],
-        nextEvaluationAt: tick,
         note: `looks ${outageClass} again after ${Math.floor(healthyForMs / 1000)}s — holding the ladder until it has held ${policy.recoverAfterS}s`,
       }
     }
@@ -1156,7 +1156,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: 'none',
       shadow: false,
       blockedBy: [],
-      nextEvaluationAt: tick,
       // Attribution: credit an action only when one reached the line. A refused
       // one did not, and crediting the watchdog for a recovery it had no part
       // in is the same lie the intervention route exists to prevent, told
@@ -1172,7 +1171,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: 'none',
       shadow: false,
       blockedBy: ['latched'],
-      nextEvaluationAt: tick,
       note: `${ledger.consecutiveActions} actions without ${policy.latchClearAfterCleanS}s of clean line — self-disarmed, needs a human`,
     }
   }
@@ -1184,7 +1182,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: 'none',
       shadow: false,
       blockedBy: ['confirming'],
-      nextEvaluationAt: tick,
       note: `${outageClass} held ${input.heldTicks}/${policy.confirmTicks} ticks`,
     }
   }
@@ -1205,8 +1202,10 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: 'none',
       shadow: false,
       blockedBy: ['settling'],
-      nextEvaluationAt: Math.min(tick, ledger.ladder.settleUntil),
-      note: `waiting out the ${ledger.ladder.rung} settle window`,
+      note:
+        ledger.ladder.rung === 'observe'
+          ? 'the last reconnect was never sent — waiting before the next try'
+          : `waiting out the ${ledger.ladder.rung} settle window`,
     }
   }
 
@@ -1220,6 +1219,20 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       ledger.lastEscalationTs !== null &&
       now - ledger.lastEscalationTs < policy.escalationQuietS * 1000
 
+    // An outage can be this old before the reconnect was ever offered: the process
+    // started late, or something held the rung. The cheap rung still goes first, and
+    // while it waits the page goes out once per quiet period without ending the wait.
+    if (ledger.ladder.rung === 'observe' && ACTIONABLE.has(outageClass)) {
+      const reconnect = decision('reconnect', [...shared, ...reconnectBlockers(input)])
+      if (reconnect.blockedBy.length === 0 || quiet || input.disarmed) return reconnect
+      return {
+        ...reconnect,
+        state: 'exhausted',
+        action: 'escalate',
+        note: `down ${downForS}s, reconnect still blocked by ${reconnect.blockedBy.join(', ')} — escalating to a human`,
+      }
+    }
+
     // Giving up is for a ladder that ran. A reboot that was due and never
     // attempted, held back only by something that passes on its own, has not
     // run: abandoning it by the clock is what let a 4 h 44 min outage on
@@ -1231,7 +1244,7 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       const attempted = ledger.actions.some(
         (action) => action.kind === 'reboot' && action.outageKey === outageKey,
       )
-      const blockers = [...shared, ...rebootBlockers(input, t0, outageClass)]
+      const blockers = [...shared, ...rebootBlockers(input, outageClass)]
       if (!attempted && blockers.every((blocker) => RETRYABLE_REBOOT_BLOCKERS.has(blocker))) {
         // Escalation is a notification and the reboot is the write, so the
         // reboot wins a tick where both are open and the page follows on the
@@ -1270,7 +1283,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: worthWaking && !quiet ? 'escalate' : 'none',
       shadow: false,
       blockedBy,
-      nextEvaluationAt: tick,
       note: worthWaking
         ? ranALadder
           ? `down ${downForS}s with the ladder complete — escalating to a human`
@@ -1279,10 +1291,10 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
     }
   }
 
-  if (rebootIsDue) return rebootDecision([...shared, ...rebootBlockers(input, t0, outageClass)])
+  if (rebootIsDue) return rebootDecision([...shared, ...rebootBlockers(input, outageClass)])
 
   if (downForS >= policy.observeS) {
-    return decision('reconnect', [...shared, ...reconnectBlockers(input, t0)])
+    return decision('reconnect', [...shared, ...reconnectBlockers(input)])
   }
 
   return {
@@ -1294,7 +1306,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
     action: 'none',
     shadow: false,
     blockedBy: [],
-    nextEvaluationAt: Math.min(tick, t0 + policy.observeS * 1000),
     note: `${outageClass} for ${downForS}s — observing until ${policy.observeS}s`,
   }
 
@@ -1312,7 +1323,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
         action: 'announce',
         shadow: false,
         blockedBy: [],
-        nextEvaluationAt: Math.min(tick, now + policy.announceLeadS * 1000),
         note: `reboot due in ${policy.announceLeadS}s — announcing so it can be aborted`,
       }
     }
@@ -1336,7 +1346,6 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
       action: authorised && !shadow ? kind : 'none',
       shadow,
       blockedBy: blockers,
-      nextEvaluationAt: tick,
       note: authorised
         ? shadow
           ? `would ${kind} after ${downForS}s — suppressed, no write capability`
@@ -1366,7 +1375,6 @@ export function emptyLedger(): Ledger {
       outageKey: null,
       t0: null,
       rung: 'observe',
-      enteredAt: 0,
       settleUntil: null,
       announcedAt: null,
       outageClass: null,
@@ -1375,7 +1383,7 @@ export function emptyLedger(): Ledger {
     },
     actions: [],
     pending: null,
-    v6: { lastUpTs: null, lastCheckedTs: null },
+    v6: { lastUpTs: null },
     postActionCooldownUntil: null,
     lastEscalationTs: null,
     consecutiveActions: 0,
@@ -1384,10 +1392,9 @@ export function emptyLedger(): Ledger {
 }
 
 /**
- * A ladder may climb but never descend. `rebootBlockers` refuses while the rung
- * is still `observe` — that is what guarantees the cheap rung is reached and
- * either taken or reported before the destructive one becomes available — so a
- * rung that could slip back would hand out a second reboot window per outage.
+ * Within one outage a ladder climbs and does not descend: a rung that could slip
+ * back would hand out a second reboot window. The two exceptions are a ladder that
+ * starts anew (`restartLadder`) and a reconnect that was never sent (`releaseUnsent`).
  */
 const RUNG_RANK: Readonly<Record<Rung, number>> = Object.freeze({
   observe: 0,
@@ -1395,6 +1402,34 @@ const RUNG_RANK: Readonly<Record<Rung, number>> = Object.freeze({
   reboot: 2,
   exhausted: 3,
 })
+
+/**
+ * What holds a reconnect for the rest of the outage: a switch or a budget. Under one
+ * of these the reconnect counts as offered and the ladder goes on. Any other blocker
+ * can pass on the next tick, the disarm file included, so the rung stays at `observe`
+ * and the reconnect is decided again.
+ */
+const RECONNECT_HELD_BY: ReadonlySet<string> = new Set([
+  'not_armed',
+  'reconnect_min_interval',
+  'reconnect_rate_limit',
+])
+
+/**
+ * The rung the ledger keeps. `rebootBlockers` refuses while it is `observe`, so this
+ * is what guarantees the reconnect was sent, suppressed in shadow mode or held by a
+ * switch or a budget before the reboot becomes available. A class no rung can address
+ * (another uplink, a dead gateway) says nothing about whether one was offered.
+ */
+function storedRung(stored: Rung, decision: LadderDecision): Rung {
+  if (!ACTIONABLE.has(decision.outageClass)) return stored
+  const waiting =
+    decision.rung === 'reconnect' &&
+    decision.blockedBy.length > 0 &&
+    !decision.blockedBy.some((blocker) => RECONNECT_HELD_BY.has(blocker))
+  if (waiting) return stored
+  return RUNG_RANK[decision.rung] > RUNG_RANK[stored] ? decision.rung : stored
+}
 
 /**
  * Long enough to cover every lookback the blockers perform — 24 h for the daily
@@ -1430,9 +1465,8 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
   // reads `lastUpTs` to tell "IPv6 is down" from "IPv6 was never deployed here",
   // and folding this tick's reading in first would let a v6 anchor vouch for
   // itself.
-  if (input.self?.v6 != null && input.self.v6.received !== null) {
-    next.v6.lastCheckedTs = input.self.probeTs
-    if (input.self.v6.received > 0) next.v6.lastUpTs = input.self.probeTs
+  if (input.self?.v6 != null && (input.self.v6.received ?? 0) > 0) {
+    next.v6.lastUpTs = input.self.probeTs
   }
 
   const healthy = decision.outageClass === 'healthy' || decision.outageClass === 'partial'
@@ -1493,7 +1527,6 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
         outageKey: null,
         t0: null,
         rung: 'observe',
-        enteredAt: now,
         settleUntil: null,
         announcedAt: null,
         outageClass: null,
@@ -1507,14 +1540,10 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
   if (decision.t0 !== null && ledger.ladder.t0 === null) {
     next.ladder.t0 = decision.t0
     next.ladder.outageKey = decision.outageKey
-    next.ladder.enteredAt = now
     next.ladder.outageClass = decision.outageClass
   }
 
-  if (RUNG_RANK[decision.rung] > RUNG_RANK[ledger.ladder.rung]) {
-    next.ladder.rung = decision.rung
-    next.ladder.enteredAt = now
-  }
+  next.ladder.rung = storedRung(ledger.ladder.rung, decision)
 
   if (decision.action === 'announce') next.ladder.announcedAt = now
   if (decision.action === 'escalate') next.lastEscalationTs = now
@@ -1549,8 +1578,9 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
  */
 export function decide(rawInput: LadderInput): LadderOutcome {
   if (!rawInput.trusted) return untrustedOutcome(rawInput)
-  const input = foldStalePending(rawInput)
-  const outageClass = classify(input)
+  const folded = foldStalePending(rawInput)
+  const outageClass = classify(folded)
+  const input = restartLadder(folded, outageClass)
   const decision = evaluate(input, outageClass)
   const closed =
     decision.state === 'recovered' && input.ledger.pending === null
@@ -1582,7 +1612,6 @@ function untrustedOutcome(input: LadderInput): LadderOutcome {
     t0: null,
     outageKey: null,
     rung: 'observe',
-    nextEvaluationAt: input.now + input.policy.tickMs,
     note: 'ledger unreadable — budgets and latch unknown, standing down until a human looks',
     ledger: input.ledger,
     persist: false,
@@ -1618,9 +1647,55 @@ function foldStalePending(input: LadderInput): LadderInput {
 }
 
 /**
- * Close a write-ahead entry once the executor has answered. Called by the
- * runner immediately after performing, and it is the only thing that clears
- * `pending`.
+ * A ladder that opened on `off_home_line` or `no_evidence` was timing something other
+ * than a home-line outage. The first confirmed tick that names a real fault starts it
+ * anew, before `evaluate` and `advance` see it, so the fault gets its own observe
+ * window and the summary its own class and duration. A ladder with no stored class was
+ * written before the field existed and is left alone.
+ *
+ * T0 is the open WAN outage's start or now, never the gateway row's: that row opens the
+ * moment the mini is on another uplink, and would count the time away as downtime.
+ */
+function restartLadder(input: LadderInput, outageClass: OutageClass): LadderInput {
+  const { ledger, policy, now } = input
+  const openedOn = ledger.ladder.outageClass ?? null
+  if (ledger.pending !== null || ledger.ladder.t0 === null) return input
+  if (openedOn !== 'off_home_line' && openedOn !== 'no_evidence') return input
+  if (!ESCALATABLE.has(outageClass) || input.heldTicks < policy.confirmTicks) return input
+
+  const t0 = input.record?.ongoingWanOutage?.startedAt ?? now
+  const ladder = {
+    ...ledger.ladder,
+    t0,
+    outageKey: `wan:${t0}`,
+    rung: 'observe' as const,
+    outageClass,
+  }
+  return { ...input, ledger: { ...ledger, ladder } }
+}
+
+/**
+ * Close a write-ahead entry whose request never left: the app was not listening (a
+ * deploy, a crash). Unlike a 403 or a refusal by the router, which are answers and
+ * spend the budget, this is no attempt at all, so it leaves no action row and gives
+ * the latch increment back. The settle window stands as the wait before the next try,
+ * and a reconnect goes back to `observe`, or the reboot would come next without one.
+ */
+export function releaseUnsent(ledger: Ledger): Ledger {
+  const { ladder, pending } = ledger
+  const reconnectUnsent = pending?.kind === 'reconnect' && ladder.rung === 'reconnect'
+  return {
+    ...ledger,
+    pending: null,
+    consecutiveActions: Math.max(0, ledger.consecutiveActions - 1),
+    ladder: reconnectUnsent ? { ...ladder, rung: 'observe' } : ladder,
+  }
+}
+
+/**
+ * Close a write-ahead entry once the executor has answered. Called by the runner
+ * immediately after performing; `releaseUnsent` is its counterpart for a request that
+ * was never sent.
  *
  * `refused` and `not_executed` give the latch increment back, and that
  * asymmetry is the point: the executor read the router and declined (no

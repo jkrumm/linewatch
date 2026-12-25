@@ -26,9 +26,6 @@ export interface HostVantage {
 /** The router-side vantage of the same host, from this poll. */
 export interface RouterVantage {
   port: {
-    name: string | null
-    alias: string | null
-    status: string | null
     maxBitRate: number | null
     duplexMode: string | null
   } | null
@@ -40,7 +37,7 @@ export interface RouterVantage {
 }
 
 export interface Disagreement {
-  field: 'host_presence' | 'path_class' | 'port_status' | 'link_speed' | 'link_duplex'
+  field: 'host_presence' | 'path_class' | 'link_speed' | 'link_duplex'
   host: string
   router: string
 }
@@ -94,24 +91,11 @@ export function compareVantage(host: HostVantage, router: RouterVantage): Disagr
   const port = router.port
   if (port === null) return found
 
-  // A port the router calls Down while the host reports a negotiated link is a
-  // contradiction about the cable, not about its speed — report it as such and
-  // do not also emit a 1000-vs-0 speed mismatch.
-  if (port.status !== null && port.status.toLowerCase() !== 'up' && host.linkMbit !== null) {
-    found.push({
-      field: 'port_status',
-      host: `${host.linkMbit} Mbit link up`,
-      router: `port ${port.alias ?? port.name ?? '?'} status ${port.status}`,
-    })
-    return found
-  }
-
-  const portLabel = port.alias ?? port.name
   if (host.linkMbit !== null && port.maxBitRate !== null && host.linkMbit !== port.maxBitRate) {
     found.push({
       field: 'link_speed',
       host: `${host.linkMbit} Mbit`,
-      router: `${port.maxBitRate} Mbit${portLabel === null ? '' : ` on ${portLabel}`}`,
+      router: `${port.maxBitRate} Mbit`,
     })
   }
 
@@ -180,15 +164,4 @@ export function detectRestart(
   const previousStart = previous.ts - previous.seconds * 1000
   const currentStart = current.ts - current.seconds * 1000
   return currentStart > previousStart + RESTART_TOLERANCE_S * 1000
-}
-
-/**
- * True when the carrier line resynced between two polls — `detectRestart` over
- * `showtimeStart`, which counts seconds since the line reached showtime.
- */
-export function detectResync(
-  previous: UptimeObservation | null,
-  current: UptimeObservation,
-): boolean {
-  return detectRestart(previous, current)
 }

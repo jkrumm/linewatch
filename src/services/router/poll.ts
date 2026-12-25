@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, like } from 'drizzle-orm'
+import { and, desc, eq, gte, isNotNull, like } from 'drizzle-orm'
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
 import type * as schema from '../../db/schema.js'
 import {
@@ -13,7 +13,6 @@ import {
 import { RouterReadError, type RouterOperation } from './client.js'
 import {
   compareVantage,
-  detectResync,
   detectRestart,
   disagreementSignature,
   type Disagreement,
@@ -89,6 +88,9 @@ const READS = {
   wifiClients: { oid: 'DEV2_WIFI_APDEV_ASSOCDEV', operation: 'gl' },
   deviceInfo: { oid: 'DEV2_DEV_INFO', operation: 'go' },
 } as const satisfies Record<string, ReadPlan>
+
+/** How many OIDs one poll asks for. */
+export const READS_PLANNED = Object.keys(READS).length
 
 export interface RouterReader {
   /**
@@ -275,10 +277,12 @@ export class RouterPoller {
     const previousShowtime = this.db
       .select({ showtimeStartS: routerLineSample.showtimeStartS, ts: routerLineSample.ts })
       .from(routerLineSample)
+      // A row without a showtime start is no reading to compare with.
+      .where(isNotNull(routerLineSample.showtimeStartS))
       .orderBy(desc(routerLineSample.ts))
       .limit(1)
       .all()[0]
-    const resync = detectResync(
+    const resync = detectRestart(
       previousShowtime === undefined
         ? null
         : { ts: previousShowtime.ts, seconds: previousShowtime.showtimeStartS },
@@ -480,7 +484,7 @@ export class RouterPoller {
       // non-complete polls are written. A clean poll already evidences itself
       // in the rows it stored, and one note per poll would be 52k rows a year
       // in the table the UI timeline reads.
-      if (answered.size < Object.keys(READS).length) {
+      if (answered.size < READS_PLANNED) {
         tx.insert(event)
           .values({
             ts,
@@ -489,7 +493,7 @@ export class RouterPoller {
               source: 'router-poller',
               reason: 'poll_partial',
               readsOk: answered.size,
-              readsPlanned: Object.keys(READS).length,
+              readsPlanned: READS_PLANNED,
               abandonedAt,
               warnings,
               stored: {
@@ -546,7 +550,7 @@ export class RouterPoller {
     const lanIntf = interfaces.find((intf) => intf.role === 'lan')
     return {
       ts,
-      outcome: answered.size === Object.keys(READS).length ? 'complete' : 'partial',
+      outcome: answered.size === READS_PLANNED ? 'complete' : 'partial',
       abandonedAt,
       readsOk: answered.size,
       lineStored: hasLineReading,
@@ -612,9 +616,6 @@ export class RouterPoller {
         port === null
           ? null
           : {
-              name: port.name,
-              alias: port.alias,
-              status: port.status,
               maxBitRate: port.maxBitRate,
               duplexMode: port.duplexMode,
             },

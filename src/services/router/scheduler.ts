@@ -2,10 +2,15 @@ import { Cron } from 'croner'
 import { db } from '../../db/client.js'
 import { desc } from 'drizzle-orm'
 import { event, routerWanSample } from '../../db/schema.js'
-import { RouterClient, RouterSessionLostError, RouterUnreachableError } from './client.js'
+import {
+  RouterClient,
+  RouterLoginError,
+  RouterSessionLostError,
+  RouterUnreachableError,
+} from './client.js'
 import { resolveCollectorHostIp } from './collector-address.js'
 import { routerConfig } from './config.js'
-import { RouterPoller } from './poll.js'
+import { READS_PLANNED, RouterPoller } from './poll.js'
 import { LiveExecutor, NullExecutor, type KnownWan, type RouterActionExecutor } from './actions.js'
 import { isRouterBusy, runExclusive } from './lock.js'
 
@@ -211,7 +216,7 @@ async function pollGuarded(): Promise<PollRun> {
             hosts: summary.hostRows,
           },
           outcome: summary.outcome,
-          reads: `${summary.readsOk}/8`,
+          reads: `${summary.readsOk}/${READS_PLANNED}`,
           ...(summary.abandonedAt === null ? {} : { abandonedAt: summary.abandonedAt }),
           resync: summary.resync,
           ...(summary.sessionRestarts.length === 0
@@ -224,7 +229,11 @@ async function pollGuarded(): Promise<PollRun> {
       for (const warning of summary.warnings) console.warn(`[router] ${warning}`)
       return { attempt: summary.outcome, lineStored: summary.lineStored }
     } catch (error) {
-      if (error instanceof RouterSessionLostError || error instanceof RouterUnreachableError) {
+      if (
+        error instanceof RouterLoginError ||
+        error instanceof RouterSessionLostError ||
+        error instanceof RouterUnreachableError
+      ) {
         // Reaching here means the *login* failed, so no read ever happened and
         // there is nothing to keep. A session lost partway through a poll does
         // not arrive here: `poll()` stops reading, stores what the earlier reads

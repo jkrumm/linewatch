@@ -20,6 +20,9 @@ const telemetry = await lifecycle.boot('telemetry', () =>
     endpoint: config.otlpEndpoint ?? undefined,
   }),
 )
+// Last, so it still sends what the other drain steps recorded, and registered here so a
+// failed boot is sent too.
+lifecycle.onDrain('telemetry', () => telemetry.shutdown(), { last: true })
 
 // Importing the db client migrates the schema (see db/client.ts): the import is the migration,
 // and it has to run before anything that queries at module scope.
@@ -36,8 +39,8 @@ await lifecycle.boot('listener', () =>
 )
 console.log(`linewatch running on port ${config.port}`)
 
-// The drain runs in the order of registration: the listener first, then the schedules, the
-// telemetry last so the drain's own spans and logs still leave.
+// The drain runs in the order of registration: the listener first, then the schedules; the
+// telemetry flush above is `last`.
 lifecycle.onDrain('listener', async () => {
   // Requests in flight get a bounded wait before the port closes, which is also what lets a
   // probe read the 503; what is still open after that is cut off.
@@ -55,7 +58,7 @@ const stopSchedules = await lifecycle.boot('schedules', async () => {
   ])
   // Written before the schedulers, so a start that crashes on the way up is still
   // on record as a start — which is the shape a restart loop has.
-  recordServiceStart('0.1.0')
+  recordServiceStart(config.sha)
 
   const speedtestCron = speedtest.startSpeedtestScheduler()
   // Read-only 10-minute router poll. Returns null (and says why) when no router
@@ -75,4 +78,3 @@ const stopSchedules = await lifecycle.boot('schedules', async () => {
   }
 })
 lifecycle.onDrain('schedules', stopSchedules)
-lifecycle.onDrain('telemetry', () => telemetry.shutdown())

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
 /**
  * The retry rule of the scheduled poll. `pollWithRetry` takes its poll and its
@@ -8,9 +8,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 process.env['LINEWATCH_DB'] = ':memory:'
 process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 
-const { pollWithRetry, lastStoredWan, buildExecutor } = await import('./scheduler.js')
+const { pollWithRetry, lastStoredWan, buildExecutor, pollOnDemand, setRouterRuntimeForTest } =
+  await import('./scheduler.js')
+const { RouterClient, RouterLoginError } = await import('./client.js')
+const { NullExecutor } = await import('./actions.js')
+const { RouterPoller } = await import('./poll.js')
 const { db } = await import('../../db/client.js')
-const { routerWanSample } = await import('../../db/schema.js')
+const { event, routerWanSample } = await import('../../db/schema.js')
 const { resetSharedDb } = await import('../../db/test-reset.js')
 const { ADT_WAN_ROWS } = await import('./fixtures.js')
 
@@ -120,5 +124,50 @@ describe('lastStoredWan', () => {
     expect(result.outcome).toBe('executed')
     expect(sent).toEqual(['ppp_disconnect', 'ppp_connect'])
     expect(buildExecutor({ client: client as never, writeEnabled: false }).capability).toBe('null')
+  })
+})
+
+describe('a scheduled or on-demand poll', () => {
+  function install(reader: ConstructorParameters<typeof RouterPoller>[0]['client']) {
+    setRouterRuntimeForTest({
+      poller: new RouterPoller({
+        db,
+        client: reader,
+        collectorHostIp: () => null,
+        sleep: () => Promise.resolve(),
+      }),
+      client: new RouterClient({
+        baseUrl: 'http://router.invalid',
+        user: 'user',
+        password: 'not-a-real-password',
+        requestTimeoutMs: 100,
+      }),
+      executor: new NullExecutor(),
+    })
+  }
+  afterAll(() =>
+    setRouterRuntimeForTest({ poller: null, client: null, executor: new NullExecutor() }),
+  )
+
+  test('a refused login is login_failed and writes its note', async () => {
+    install({
+      startSession: () => Promise.reject(new RouterLoginError('no TokenID')),
+      read: () => Promise.resolve([]),
+    })
+    expect(await pollOnDemand()).toBe('login_failed')
+    const details = db
+      .select()
+      .from(event)
+      .all()
+      .map((row) => row.detail)
+    expect(details.filter((detail) => detail.includes('"reason":"login_failed"'))).toHaveLength(1)
+  })
+
+  test('the poll line prints the number of reads the plan has', async () => {
+    const log = spyOn(console, 'log')
+    install({ startSession: () => Promise.resolve(), read: () => Promise.resolve([]) })
+    await pollOnDemand()
+    expect(log.mock.calls.flat().join(' ')).toContain('"reads":"9/9"')
+    log.mockRestore()
   })
 })

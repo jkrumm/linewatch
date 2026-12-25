@@ -470,6 +470,23 @@ describe('RouterPoller', () => {
     })
   })
 
+  it('sees a resync across a line row that carries no showtime start', async () => {
+    const client = new FakeRouter()
+    let now = 1_000
+    const { db, poller } = makePoller(client, () => now)
+
+    await poller.poll()
+    now = 301_000
+    const { showtimeStart: _omitted, ...withoutShowtime } = DSL_LINE_STATS_ROW
+    client.replace('DEV2_DSL_LINE_STATS', [withoutShowtime])
+    await poller.poll()
+    now = 601_000
+    client.replace('DEV2_DSL_LINE_STATS', [{ ...DSL_LINE_STATS_ROW, showtimeStart: '17' }])
+
+    expect((await poller.poll()).resync).toBe(true)
+    expect(db.select().from(event).all()).toHaveLength(1)
+  })
+
   it('records a host/router disagreement once, then its resolution once', async () => {
     const client = new FakeRouter()
     let now = 1_000

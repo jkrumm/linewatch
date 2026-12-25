@@ -128,9 +128,6 @@ export interface RouterClientStatus {
   loggedIn: boolean
   /** Logins performed in this process. One per poll: more than that is a bug. */
   logins: number
-  /** Reads served since the current session was established. */
-  readsThisSession: number
-  sessionSince: number | null
 }
 
 const UA =
@@ -148,8 +145,6 @@ interface Session {
   seq: number
   cookie: string
   tokenId: string
-  since: number
-  reads: number
 }
 
 function errorcodeOf(envelope: { errorcode?: unknown }): string {
@@ -157,6 +152,14 @@ function errorcodeOf(envelope: { errorcode?: unknown }): string {
   return typeof envelope.errorcode === 'string'
     ? envelope.errorcode
     : JSON.stringify(envelope.errorcode)
+}
+
+/** The router answered, but the login did not take. Never carries the request body. */
+export class RouterLoginError extends Error {
+  constructor(detail: string) {
+    super(`router login failed: ${detail}`)
+    this.name = 'RouterLoginError'
+  }
 }
 
 /** The session was lost (evicted, expired, or never valid). The next poll logs in fresh. */
@@ -233,8 +236,6 @@ export class RouterClient {
     return {
       loggedIn: this.session !== null,
       logins: this.logins,
-      readsThisSession: this.session?.reads ?? 0,
-      sessionSince: this.session?.since ?? null,
     }
   }
 
@@ -254,13 +255,12 @@ export class RouterClient {
         session = await this.login()
       } catch (error) {
         // A login that could not reach the device must surface as "unreachable",
-        // not as a generic failure: the caller distinguishes the two, and
+        // not as a refused login: the caller distinguishes the two, and
         // treating an unreachable router as a per-read problem lets a poll
         // finish "successfully" having recorded nothing.
-        if (!(await this.isReachable())) {
-          throw new RouterUnreachableError(error instanceof Error ? error.message : String(error))
-        }
-        throw error
+        const detail = error instanceof Error ? error.message : String(error)
+        if (!(await this.isReachable())) throw new RouterUnreachableError(detail)
+        throw new RouterLoginError(detail)
       }
       this.session = session
       this.logins += 1
@@ -435,7 +435,6 @@ export class RouterClient {
 
   private async login(): Promise<Session> {
     const { nn, ee, seq } = await this.fetchRsaParams()
-    const now = Date.now()
     const session: Session = {
       ...newEnvelopeKey(),
       hash: md5(this.options.user + this.options.password),
@@ -444,8 +443,6 @@ export class RouterClient {
       seq,
       cookie: '',
       tokenId: '',
-      since: now,
-      reads: 0,
     }
 
     const login = await this.post(
@@ -614,7 +611,6 @@ export class RouterClient {
     const errorcode = errorcodeOf(envelope)
     if (errorcode !== '0') throw new RouterOidError(oid, errorcode)
 
-    session.reads += 1
     const instances: Array<Record<string, unknown>> = Array.isArray(envelope.data)
       ? (envelope.data as Array<Record<string, unknown>>)
       : envelope.data !== undefined && envelope.data !== null

@@ -23,6 +23,8 @@
   <!-- A crash loop costs one start per ten seconds and shows in the log as such,
        instead of the kernel's respawn speed. -->
   <key>ThrottleInterval</key><integer>10</integer>
+  <!-- Longer than the drain's own 20 s deadline: launchd kills after 5 s by default. -->
+  <key>ExitTimeOut</key><integer>30</integer>
   <key>EnvironmentVariables</key>
   <dict>
     <key>LINEWATCH_BUN</key><string>__BUN__</string>

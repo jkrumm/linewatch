@@ -150,7 +150,7 @@ export function buildRouterConfig(env: NodeJS.ProcessEnv): RouterConfig {
     pollCron: cron.cron,
     pollIntervalMs: cron.intervalMs,
     staleAfterMs: cron.intervalMs * STALE_AFTER_INTERVALS,
-    requestTimeoutMs: Number(env['LINEWATCH_ROUTER_TIMEOUT_MS'] ?? 10_000),
+    requestTimeoutMs: 10_000,
     collectorHostIpOverride: env['LINEWATCH_COLLECTOR_HOST_IP'] ?? null,
     // Requires the password too: a write capability with no way to log in is
     // not a capability, and reporting it as one would misdescribe the system.

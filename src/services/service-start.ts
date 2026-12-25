@@ -21,7 +21,7 @@ import { event } from '../db/schema.js'
  * always recordable; the window between two consecutive starts is what a reader
  * reconstructs from it.
  */
-export function recordServiceStart(version: string): void {
+export function recordServiceStart(version: string | null): void {
   db.insert(event)
     .values({
       ts: Date.now(),

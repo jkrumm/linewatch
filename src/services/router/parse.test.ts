@@ -188,7 +188,6 @@ describe('parseEthPorts', () => {
       status: 'Up',
       maxBitRate: 1000,
       duplexMode: 'Full',
-      stack: 1,
     })
   })
 })
@@ -249,7 +248,6 @@ describe('hostLink', () => {
       status: null,
       maxBitRate: 1000,
       duplexMode: 'Full',
-      stack: null,
     })
   })
 

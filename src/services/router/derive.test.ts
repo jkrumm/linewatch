@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
   compareVantage,
-  detectResync,
   detectRestart,
   disagreementSignature,
   type HostVantage,
@@ -17,7 +16,7 @@ const onEthernet: HostVantage = {
 }
 
 const routerAgrees: RouterVantage = {
-  port: { name: 'eth0', alias: 'LAN1', status: 'Up', maxBitRate: 1000, duplexMode: 'Full' },
+  port: { maxBitRate: 1000, duplexMode: 'Full' },
   host: { ip: '192.168.1.100', interfaceType: 'Ethernet', active: 1 },
 }
 
@@ -28,9 +27,7 @@ describe('compareVantage', () => {
 
   it('reports a link-speed disagreement without picking a winner', () => {
     const disagreements = compareVantage({ ...onEthernet, linkMbit: 100 }, routerAgrees)
-    expect(disagreements).toEqual([
-      { field: 'link_speed', host: '100 Mbit', router: '1000 Mbit on LAN1' },
-    ])
+    expect(disagreements).toEqual([{ field: 'link_speed', host: '100 Mbit', router: '1000 Mbit' }])
   })
 
   it('reports a duplex disagreement', () => {
@@ -52,14 +49,6 @@ describe('compareVantage', () => {
     expect(disagreements.map((d) => d.field)).toEqual(['path_class'])
   })
 
-  it('reports a down port as a status contradiction, not a 1000-vs-0 speed mismatch', () => {
-    const disagreements = compareVantage(onEthernet, {
-      ...routerAgrees,
-      port: { name: 'eth0', alias: 'LAN1', status: 'Down', maxBitRate: 0, duplexMode: 'Half' },
-    })
-    expect(disagreements.map((d) => d.field)).toEqual(['port_status'])
-  })
-
   it('treats an unreported field as unknown, never as a match or a mismatch', () => {
     const unknownHost: HostVantage = {
       ts: 1_000,
@@ -71,7 +60,7 @@ describe('compareVantage', () => {
     expect(compareVantage(unknownHost, routerAgrees)).toEqual([])
     expect(
       compareVantage(onEthernet, {
-        port: { name: null, alias: null, status: null, maxBitRate: null, duplexMode: null },
+        port: { maxBitRate: null, duplexMode: null },
         host: { ip: '192.168.1.100', interfaceType: null, active: 1 },
       }),
     ).toEqual([])
@@ -113,16 +102,16 @@ describe('disagreementSignature', () => {
 
 const at = (ts: number, seconds: number | null) => ({ ts, seconds })
 
-describe('detectResync', () => {
+describe('detectRestart on showtime', () => {
   it('fires when showtime seconds go backwards', () => {
-    expect(detectResync(at(0, 3589), at(300_000, 3889))).toBe(false)
-    expect(detectResync(at(0, 3589), at(300_000, 12))).toBe(true)
+    expect(detectRestart(at(0, 3589), at(300_000, 3889))).toBe(false)
+    expect(detectRestart(at(0, 3589), at(300_000, 12))).toBe(true)
   })
 
   it('treats a missing reading on either side as unknown', () => {
-    expect(detectResync(null, at(0, 12))).toBe(false)
-    expect(detectResync(at(0, null), at(300_000, 12))).toBe(false)
-    expect(detectResync(at(0, 3589), at(300_000, null))).toBe(false)
+    expect(detectRestart(null, at(0, 12))).toBe(false)
+    expect(detectRestart(at(0, null), at(300_000, 12))).toBe(false)
+    expect(detectRestart(at(0, 3589), at(300_000, null))).toBe(false)
   })
 
   /**
@@ -136,17 +125,17 @@ describe('detectResync', () => {
   it('sees two resyncs that were read at the identical showtime counter', () => {
     const firstPoll = at(Date.UTC(2026, 7, 1, 10, 10, 1), 23)
     const secondPoll = at(Date.UTC(2026, 7, 1, 10, 30, 0), 23)
-    expect(detectResync(firstPoll, secondPoll)).toBe(true)
+    expect(detectRestart(firstPoll, secondPoll)).toBe(true)
   })
 
   it('does not fire across an ordinary interval on one unbroken showtime', () => {
     const firstPoll = at(Date.UTC(2026, 7, 1, 10, 10, 1), 23)
     const laterPoll = at(Date.UTC(2026, 7, 1, 10, 20, 1), 623)
-    expect(detectResync(firstPoll, laterPoll)).toBe(false)
+    expect(detectRestart(firstPoll, laterPoll)).toBe(false)
   })
 
   it('absorbs the second or two between a poll timestamp and its reads', () => {
-    expect(detectResync(at(0, 100), at(600_000, 703))).toBe(false)
+    expect(detectRestart(at(0, 100), at(600_000, 703))).toBe(false)
   })
 })
 

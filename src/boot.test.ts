@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -68,6 +69,43 @@ describe('process smoke', () => {
       reasons: [],
     })
   })
+
+  test('the service_start event carries the version /health answers', () => {
+    const database = new Database(join(home, 'linewatch.db'), { readonly: true })
+    const row = database
+      .query<{ detail: string }, []>("SELECT detail FROM event WHERE kind = 'config_change'")
+      .get()
+    database.close()
+    expect(JSON.parse(row!.detail)).toMatchObject({
+      reason: 'service_start',
+      version: '0123456789abcdef0123456789abcdef01234567',
+    })
+  })
+
+  test('a boot that fails after telemetry started still sends it', async () => {
+    const received: string[] = []
+    const sink = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        received.push(new URL(request.url).pathname)
+        return new Response('{}')
+      },
+    })
+    // A directory is no database, so the migrations step fails.
+    const run = await runProcess([process.execPath, entry], {
+      timeoutMs: 15_000,
+      env: {
+        HOME: home,
+        LINEWATCH_DB: home,
+        LINEWATCH_TOKEN: 'boot-smoke-token-not-a-real-one-padded',
+        LINEWATCH_OTLP_ENDPOINT: `http://127.0.0.1:${sink.port}`,
+      },
+    })
+    await sink.stop(true)
+    expect(run.stdout + run.stderr).toContain('boot failed at "migrations"')
+    expect(received).not.toEqual([])
+  }, 20_000)
 
   test('boots in the documented order and migrates before it serves', () => {
     expect(started().output().stdout).toContain('linewatch running on port')

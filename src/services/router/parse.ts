@@ -297,8 +297,6 @@ export interface EthPort {
   status: string | null
   maxBitRate: number | null
   duplexMode: string | null
-  /** Instance number, kept to match a host's `layer1Interface` reference. Not persisted. */
-  stack: number | null
 }
 
 /** The router's own view of each LAN/WAN port's negotiated link (`DEV2_ETH_INTF`). */
@@ -309,7 +307,6 @@ export function parseEthPorts(rows: readonly RouterRow[]): EthPort[] {
     status: str(row, 'status'),
     maxBitRate: int(row, 'maxBitRate'),
     duplexMode: str(row, 'duplexMode'),
-    stack: stackHead(row),
   }))
 }
 
@@ -381,7 +378,6 @@ export function hostLink(host: HostEntry | undefined): EthPort | null {
     status: null,
     maxBitRate: host.linkMbit,
     duplexMode: host.linkDuplex,
-    stack: null,
   }
 }
 

@@ -1,0 +1,25 @@
+title: "A resync of the line reaches the record, or nothing claims that it does"
+kind: bug
+prio: 35
+paths:
+  - src/services/router
+  - collector/watchdog-ladder.ts
+  - docs/DESIGN.md
+  - docs/watchdog-spec.md
+facts:
+  why: |-
+    d48455cb1 (row sw-lw-router-record) compares the start of showtime with the last stored one that is not null. In the live database none of 5,315 line rows since 2026-11-14 has one, those of complete 9/9 polls included, so detectRestart always answers false: the log holds "resync":false 6,963 times and true never. The boot of 16 December changed the sync rate and left no line_resync. The watchdog's wait after a resync (resync_grace) never acts either.
+  what: |-
+    src/services/router/parse.ts:113 (the only source of showtimeStartS), poll.ts:277-290, derive.ts (detectRestart), fixtures.ts:36 (from July), collector/watchdog-ladder.ts:981-985, docs/watchdog-spec.md:66, docs/router-spike.md:151 (other reads that answer success without data).
+  change: |-
+    1. One read of DEV2_DSL_LINE_STATS on the current firmware through the existing client and its session rules; only field names and the one value go into the Issue.
+    2. The value sits in another field or instance: parse that and refresh the fixture.
+    3. The answer has none: one read each of DEV2_DSL_LINE_SHOW_TIME and DEV2_DSL_LINE_STATS_TOT, and use the one that has it.
+    4. None has it: remove the line_resync detection and the resync_grace blocker, and say in both documents that a resync cannot be seen on this firmware. The stored line_resync events stay.
+  acceptance: |-
+    - Either a live row with a showtime_start_s that is not null, quoted from after the deploy, and a test of the parser on the fresh fixture; or the removal, with the ladder's tests green without that blocker.
+    - make check passes. make verify after the deploy.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Any write to the router, a reconnect or a reboot to provoke a resync. More than the three reads named.

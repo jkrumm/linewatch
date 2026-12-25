@@ -1,0 +1,20 @@
+title: "The watchdog still calls a human when its app is dead for the whole outage"
+kind: bug
+prio: 35
+paths:
+  - collector/watchdog-ladder.ts
+  - collector/watchdog-ladder.test.ts
+facts:
+  why: |-
+    44549d0b5 (row sw-lw-ladder) puts an unsent reconnect back and offers it again every 90 s. With the app dead throughout, nothing blocks it, so past 900 s the branch for a waiting reconnect returns it each time and the page to a human never goes out. A walk of 3,600 s gives 38 reconnects and no escalation; the version before gave one at 930 s. docs/watchdog-spec.md says the page goes out while the reconnect waits.
+  what: |-
+    collector/watchdog-ladder.ts:1199 (settling), 1217-1234 (the branch past exhaustAtS), 1684-1693 (releaseUnsent).
+  change: |-
+    Past exhaustAtS, when the reconnect was offered and never sent, escalate once per quiet period, as for a blocked one. The escalation must carry a blocker of its own (reconnect_unsent): with an empty blockedBy the stored rung rises to reconnect although nothing was sent, and the ladder goes on to the reboot.
+  acceptance: |-
+    - New walk tests, red before, for full_wan_down and v4_only_down with the app dead from 0 to 1,800 s: exactly one escalate, reconnects before and after it, and the stored rung never reaches reboot or exhausted.
+    - The existing walks pass unchanged. make check passes. Nothing is sent to the router.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    The times of the ladder, the budgets, the line heartbeat.

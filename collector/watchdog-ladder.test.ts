@@ -19,6 +19,7 @@ import {
 import {
   actionFault,
   actionRequestHeaders,
+  escalationStands,
   readRequestHeaders,
   ledgerOutcome,
   notificationMessage,
@@ -2854,5 +2855,49 @@ describe('a ladder that opened while the home line was not measured', () => {
     expect(out.ledger.ladder).toMatchObject({ t0: T0, outageKey: `wan:${T0}` })
     expect(out.t0).toBe(T0)
     expect(out.action).toBe('announce')
+  })
+})
+
+/** The monitor notifies only after several downs in a row, so one down tick tells nobody. */
+describe('a call for a human lasts until the outage ends', () => {
+  const status = (tick: Tick, disarmed: boolean) =>
+    notificationStatus({
+      state: tick.out.state,
+      action: tick.out.action,
+      escalated: escalationStands(tick.ledger, disarmed),
+    })
+
+  test.each([
+    ['a reconnect that was never sent', true],
+    ['an exhausted ladder', false],
+  ])('%s: down from the escalation to the close, then up', (_, appDead) => {
+    const ticks = walk({
+      untilS: 1_800,
+      // The reboot switched off: with it on, the second action latches before the ladder is out.
+      at: (atS, now) => ({
+        ...(atS < 1_200 ? wanDown(now) : lineUp(now)),
+        policy: { ...DEFAULT_POLICY, armed: true, rebootEnabled: appDead },
+      }),
+      appDead: () => appDead,
+    })
+    const pagedAt = ticks.find((tick) => tick.out.action === 'escalate')!.atS
+    const closedAt = ticks.find((tick) => tick.out.closed !== null)!.atS
+    expect(closedAt).toBeGreaterThan(1_200)
+
+    for (const tick of ticks) {
+      const standing = tick.atS >= pagedAt && tick.atS < closedAt
+      expect([tick.atS, status(tick, false)]).toEqual([tick.atS, standing ? 'down' : 'up'])
+    }
+    // The disarm file there: a human has it. The tick that escalated was decided without it.
+    for (const tick of ticks.filter((other) => other.atS > pagedAt)) {
+      expect([tick.atS, status(tick, true)]).toEqual([tick.atS, 'up'])
+    }
+  })
+
+  test('an escalation from an earlier ladder does not count', () => {
+    const open = ledger().ladder
+    expect(escalationStands({ ladder: { ...open, t0: T0 }, lastEscalationTs: T0 - 1 }, false)).toBe(
+      false,
+    )
   })
 })

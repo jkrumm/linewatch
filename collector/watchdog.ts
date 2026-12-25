@@ -91,6 +91,7 @@ import {
 import {
   actionFault,
   actionRequestHeaders,
+  escalationStands,
   readRequestHeaders,
   eventKindFor,
   ledgerOutcome,
@@ -644,6 +645,7 @@ async function notify(
   // From the ledger, so it holds for as long as the ladder is open and survives
   // a restart: a refused rung is down until something answers it.
   const fault = actionFault(ledger)
+  const escalated = escalationStands(ledger, isDisarmed(config.disarmPath))
   const notification: Notification = {
     ts: now,
     status: notificationStatus({
@@ -651,6 +653,7 @@ async function notify(
       action: outcome.action,
       fault,
       sourcesDisagree: outcome.disagreement.active,
+      escalated,
     }),
     msg: notificationMessage({
       state: outcome.state,
@@ -661,6 +664,7 @@ async function notify(
       consecutiveActions: ledger.consecutiveActions,
       fault,
       sourcesDisagree: outcome.disagreement.active,
+      escalated,
     }),
   }
 

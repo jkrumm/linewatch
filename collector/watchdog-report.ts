@@ -98,6 +98,22 @@ export function actionFault(ledger: Pick<Ledger, 'ladder' | 'actions'>): ActionF
 }
 
 /**
+ * Whether a call for a human is still open: the ladder that escalated has not closed.
+ *
+ * The `escalate` action lasts one tick and the monitor notifies only after several downs
+ * in a row, so the tick alone tells nobody. An escalation from an earlier ladder is older
+ * than `t0` and does not count. With the disarm file there, a human already has it.
+ */
+export function escalationStands(
+  ledger: Pick<Ledger, 'ladder' | 'lastEscalationTs'>,
+  disarmed: boolean,
+): boolean {
+  const { t0 } = ledger.ladder
+  const { lastEscalationTs } = ledger
+  return !disarmed && t0 !== null && lastEscalationTs !== null && lastEscalationTs >= t0
+}
+
+/**
  * Anything older than this is stamped with its age. Five seconds is well past
  * any push that merely queued behind a slow request, and well short of the
  * shortest outage the record contains (90 s).
@@ -129,6 +145,8 @@ export interface NotificationSubject {
   fault?: ActionFault | null
   /** The probe and the fresh record contradicted each other for `observeS` and still do. */
   sourcesDisagree?: boolean
+  /** The open ladder has called for a human ({@link escalationStands}). */
+  escalated?: boolean
 }
 
 /**
@@ -137,8 +155,8 @@ export interface NotificationSubject {
  * Down means **the watchdog has stopped being able to help**, not that the line
  * is bad — the line has its own monitor, and that one is silence-means-down.
  * Only five things qualify: it has latched itself out of service, its ledger is
- * unreadable (so it has stood itself down), it has run out of ladder and is
- * asking for a human, a rung it tried was refused or failed — during a real
+ * unreadable (so it has stood itself down), it has run out of ladder and has
+ * asked for a human (until that ladder closes), a rung it tried was refused or failed — during a real
  * outage that is a defect in the path this exists to use, and waiting for the
  * 900 s escalation to say so is how the 2026-11-22 refusal went unreported for
  * half an hour — or its own probe and the record have contradicted each other for
@@ -147,13 +165,14 @@ export interface NotificationSubject {
  * running would page continuously.
  */
 export function notificationStatus(
-  subject: Pick<NotificationSubject, 'state' | 'action' | 'sourcesDisagree'> & {
+  subject: Pick<NotificationSubject, 'state' | 'action' | 'sourcesDisagree' | 'escalated'> & {
     fault?: ActionFault | null
   },
 ): 'up' | 'down' {
   return subject.state === 'latched' ||
     subject.state === 'untrusted' ||
     subject.action === 'escalate' ||
+    subject.escalated === true ||
     (subject.fault ?? null) !== null ||
     subject.sourcesDisagree === true
     ? 'down'
@@ -168,7 +187,8 @@ export function notificationMessage(subject: NotificationSubject): string {
     ? `${subject.fault.kind} ${subject.fault.outcome}${subject.fault.detail === null ? '' : `: ${subject.fault.detail}`} · `
     : ''
   const disagree = subject.sourcesDisagree === true ? 'own probe all-down, record up · ' : ''
-  return `${fault}${disagree}${subject.state} · ${subject.outageClass} · ${subject.armed ? 'armed' : 'shadow'}${uncleared} · ${subject.note}`.slice(
+  const escalated = subject.escalated === true ? 'needs a human · ' : ''
+  return `${escalated}${fault}${disagree}${subject.state} · ${subject.outageClass} · ${subject.armed ? 'armed' : 'shadow'}${uncleared} · ${subject.note}`.slice(
     0,
     240,
   )

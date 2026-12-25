@@ -1,0 +1,19 @@
+title: "A speed test without a latency figure still counts, and a refused request names its path"
+kind: bug
+prio: 0
+paths:
+  - "src/services/ookla.ts"
+  - "src/app.ts"
+facts:
+  why: |-
+    One hourly speed test of 336 was stored as failed (15 December) because the tool's answer had no loaded latency; its bandwidth was there most likely. Four "request refused" warnings say 404 and nothing else, so their caller cannot be found.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/linewatch.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 3 and 4. src/services/ookla.ts:63-81 and its test, src/app.ts:96-101 and its test.
+  change: |-
+    Read the latency as optional, for download and upload; the columns allow null. Add method and path, without the query, to "request refused".
+  acceptance: |-
+    Tests: an answer without latency is stored as good with an empty latency; a 404 names method and path. make check passes.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    What counts as a failed speed test otherwise.

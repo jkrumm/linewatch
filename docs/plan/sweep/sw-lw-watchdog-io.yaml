@@ -11,6 +11,7 @@ paths:
   - "src/services/router/actions.ts"
   - "src/routes/router-actions.ts"
   - "src/index.ts"
+  - "collector/com.jkrumm.linewatch-watchdog.plist.template"
 facts:
   why: |-
     One failed GET /api/router on the tick that would authorise a reconnect turns it into a shadow one and uses up the rung; the next step is the reboot. A router login that fails before anything is sent is recorded as a failed action and counts towards the latch, two of which disarm the watchdog. Draining the notify backlog has no bound and saves no progress, so the 120 s tick deadline can restart the process on the same backlog. Found by reading; none was seen in the logs since 2026-12-14.
@@ -25,6 +26,6 @@ facts:
   acceptance: |-
     The drain, the status mapping and the capability cache are extracted functions with tests, one per fault above. A 500 after the write still counts. make deploy ships only the app: after the land run git pull --ff-only in the main clone, then make watchdog-setup (the armed watchdog runs from there), and see a new watchdog.start line in its log. grep -c "ifconfig\|netstat" of the commands one watchdog tick starts is 0 (17,280 process starts a day fewer, by cadence). make check passes.
   decided: |-
-    Caching the last read capability: the sweep's.
+    Caching the last read capability and the last service order: the sweep's.
   not: |-
     Ladder timings, gates, budgets and the latch rule stay. A missing answer stays "unknown". on_home_line null is never read as 1 (row sh-vantage-timeout).

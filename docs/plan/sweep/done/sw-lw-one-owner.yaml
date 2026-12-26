@@ -1,13 +1,15 @@
 title: "Targets, token and command runs have one owner, and tests that cannot fail are repaired"
 kind: chore
 prio: 0
-after: [sw-lw-ladder, sw-lw-container]
+after: [ sw-lw-ladder, sw-lw-container ]
 paths:
   - "collector"
   - "src/lib"
   - "src/config.ts"
   - "src/routes"
   - "src/db"
+issue: 11719
+outcome: done
 facts:
   why: |-
     The target list, its parser and the token lookup are written three times and the command runner three times, already with small differences. Eleven test files set variables the preload sets. The retention floor, the only guard against a window that is too short, has a test that cannot fail.

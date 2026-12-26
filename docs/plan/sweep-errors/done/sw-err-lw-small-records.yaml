@@ -4,6 +4,8 @@ prio: 0
 paths:
   - "src/services/ookla.ts"
   - "src/app.ts"
+issue: 10883
+outcome: done
 facts:
   why: |-
     One hourly speed test of 336 was stored as failed (15 December) because the tool's answer had no loaded latency; its bandwidth was there most likely. Four "request refused" warnings say 404 and nothing else, so their caller cannot be found.

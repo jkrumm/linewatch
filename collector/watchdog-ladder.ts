@@ -371,9 +371,9 @@ export interface Ledger {
      */
     reconnectUnsent?: boolean
     /**
-     * Null while the watchdog's own vantage reads another uplink, then the first tick it
-     * read the home line again. Absent if it was never away. An unknown vantage changes
-     * nothing. `restartLadder` dates no fault before it.
+     * Null while the line is not measured as home (another uplink or unknown), then the
+     * first tick the watchdog's own vantage read it again. Absent if it was never away.
+     * `restartLadder` dates no fault before it.
      */
     backHomeAt?: number | null
   }
@@ -1525,10 +1525,12 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
     }
   }
 
-  if (input.self?.onHomeLine === 0) next.ladder.backHomeAt = null
-  else if (input.self?.onHomeLine === 1 && next.ladder.backHomeAt === null) {
-    next.ladder.backHomeAt = now
-  }
+  // As `classify` reads it, unknown included. The own vantage first: the record lags it
+  // by a cycle, which would move the first tick back.
+  const away =
+    input.self === null ? input.record?.onHomeLine === false : input.self.onHomeLine !== 1
+  if (away) next.ladder.backHomeAt = null
+  else if (input.self !== null && next.ladder.backHomeAt === null) next.ladder.backHomeAt = now
 
   // A pending action owns the ledger until `recordOutcome` closes it. Advancing
   // anything else here would be writing over a write-ahead entry that has not

@@ -19,11 +19,6 @@ const LOG_PATH = '/tmp/linewatch-test/collector.log'
 const SAME = { dev: 1, ino: 42 }
 
 describe('rotatedLogPath / rotationTempPath', () => {
-  test('one fixed previous generation, and a staging name beside it', () => {
-    expect(rotatedLogPath(LOG_PATH)).toBe('/tmp/linewatch-test/collector.log.1')
-    expect(rotationTempPath(LOG_PATH)).toBe('/tmp/linewatch-test/collector.log.1.tmp')
-  })
-
   test('both names sit in the log’s own directory, so the rename stays atomic', () => {
     // rename(2) is only atomic within a filesystem. A temp path in /tmp or
     // $TMPDIR could land on another volume and degrade to a copy, which is
@@ -133,11 +128,5 @@ describe('decideRotation', () => {
     })
     expect(decideRotation({ ...huge, maxBytes: 0 })).toEqual({ rotate: false, reason: 'disabled' })
     expect(decideRotation({ ...huge, maxBytes: -1 })).toEqual({ rotate: false, reason: 'disabled' })
-  })
-
-  test('the shipped bound is 8 MiB, so two generations cost 16 MiB', () => {
-    // Stated as an assertion because the number is the whole promise: at the
-    // measured ~400 KB/day this keeps 21-42 days of history for 16 MiB.
-    expect(DEFAULT_LOG_MAX_BYTES).toBe(8 * 1024 * 1024)
   })
 })

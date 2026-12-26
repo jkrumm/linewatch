@@ -11,12 +11,6 @@ import { Elysia } from 'elysia'
  * "no transition happened" and "nobody looked".
  */
 
-// Set before the route module is pulled in: src/config.ts and src/db/client.ts
-// read the environment at import time, and a test must never reach
-// the production database (docs/storage.md).
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
-
 const { eventsRoutes } = await import('./events.js')
 const { db } = await import('../db/client.js')
 const { resetSharedDb } = await import('../db/test-reset.js')

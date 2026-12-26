@@ -5,9 +5,6 @@ import type { ActionResult, RouterActionExecutor } from './services/router/actio
 import type { RouterClient } from './services/router/client.js'
 import type { RouterPoller } from './services/router/poll.js'
 
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
-
 const { createApp, GUARDED_PREFIXES } = await import('./app.js')
 const { config } = await import('./config.js')
 const { db } = await import('./db/client.js')

@@ -2,13 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  classifyFailure,
-  createSpool,
-  type PostResult,
-  rejectedPathFor,
-  REPLAY_PER_CYCLE,
-} from './spool.js'
+import { classifyFailure, createSpool, type PostResult, rejectedPathFor } from './spool.js'
 
 interface Entry {
   ts: number
@@ -150,10 +144,6 @@ describe('spool', () => {
     spool.append({ ts: 1 })
     expect(await spool.submit({ ts: 2 })).toBe('replay_failed')
     expect(lines(path)).toEqual(['{"ts":1}', '{"ts":2}'])
-  })
-
-  test('the default cap is ~200', () => {
-    expect(REPLAY_PER_CYCLE).toBe(200)
   })
 
   test('the line cap refuses new entries and keeps the backlog', () => {

@@ -38,6 +38,7 @@
  * Ethernet. There is no measurement here supporting a "faster" claim.
  */
 import { median } from '../src/lib/stats.js'
+import { spawnBounded } from './bounded-spawn.js'
 import { parsePingOutput } from './ping-parser.js'
 
 /** The wifi_sample contract (src/db/schema.ts `wifiSample`), minus id/ts. */
@@ -356,10 +357,7 @@ function measureReachability(
 }
 
 /**
- * Returns stdout, or '' on any failure. A near-copy of vantage.ts's helper of
- * the same name rather than a shared one, for the reason link-sampler.ts keeps
- * its own: the collector's modules stay independently readable, and the events
- * they report are named for the module that reports them.
+ * Returns stdout, or '' on a timeout or a failed spawn, under this module's event names.
  *
  * The raw stdout never leaves this module — it holds MAC addresses and every
  * neighbour network name, so it is not logged, spooled or stored anywhere.
@@ -369,32 +367,16 @@ export async function runCommand(
   timeoutMs: number,
   report: (event: string, fields?: Record<string, unknown>) => void,
 ): Promise<string> {
-  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    // `stderr: 'ignore'` rather than 'pipe', same as vantage.ts: an unread pipe
-    // can wedge a chatty command and nothing here reads it.
-    const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
-    const output = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(
-      ([stdout]) => stdout,
-    )
-    // Past the deadline the child is SIGKILLed and its output is abandoned: a
-    // grandchild that inherited stdout keeps the pipe open after the kill, and
-    // a child stuck in the kernel never exits, so neither may be waited on.
-    const deadline = new Promise<string>((resolve) => {
-      timer = setTimeout(() => {
-        report('wifi.command_timeout', { command: args[0], timeoutMs })
-        proc.kill('SIGKILL')
-        resolve('')
-      }, timeoutMs)
-    })
-    return await Promise.race([output, deadline])
+    const { stdout, timedOut } = await spawnBounded(args, timeoutMs)
+    if (!timedOut) return stdout
+    report('wifi.command_timeout', { command: args[0], timeoutMs })
+    return ''
   } catch (err) {
     report('wifi.command_error', {
       command: args[0],
       error: err instanceof Error ? err.message : String(err),
     })
     return ''
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
   }
 }

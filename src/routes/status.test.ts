@@ -17,9 +17,6 @@ import { Elysia } from 'elysia'
  * than a missing one, because the failure-mode table counts it as mitigation.
  */
 
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
-
 const { statusRoute } = await import('./status.js')
 const { db } = await import('../db/client.js')
 const { resetSharedDb } = await import('../db/test-reset.js')
@@ -30,15 +27,6 @@ afterAll(resetSharedDb)
 const { probeSample, probeCycle } = await import('../db/schema.js')
 
 const app = new Elysia().use(statusRoute)
-
-// `LINEWATCH_DB=:memory:` is one database per *process*, not per file, and a plain
-// `bun test` runs the suite in one process — so whichever route test imported the
-// client first owns it and its rows are visible here. Start from a known-empty state
-// rather than assuming one.
-beforeAll(() => {
-  db.delete(probeSample).run()
-  db.delete(probeCycle).run()
-})
 
 type Status = {
   up: boolean

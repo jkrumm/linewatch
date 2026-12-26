@@ -5,6 +5,9 @@ watchdog are launchd agents; a change here reaches the mini through their `make 
 targets, run from the main clone after a `git pull` (root [`AGENTS.md`](../AGENTS.md) §Deploy;
 `app.ts` and the app's plist ship with `make deploy` instead). The whole-system picture is in the root [`AGENTS.md`](../AGENTS.md) (§Shape).
 
+The target list and the bearer token have one owner, `src/lib/line-config.ts`, shared with the API server.
+It takes no npm import: these processes run without `bun install`.
+
 The collector POSTs batches with a bearer token and **spools to
 `collector/spool.jsonl` on failure**, replaying on the next successful cycle. Do
 not "simplify" the spool away — without it every redeploy writes a fake outage

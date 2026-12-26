@@ -7,9 +7,9 @@
  * Deliberately dependency-free beyond Bun + the system `ping`: no `bun
  * install` needed to run it, and it changes rarely. It does NOT import
  * src/config.ts or anything that pulls in elysia/drizzle/croner/zod — those
- * are the API server's business. `./ping-parser.ts`, `./vantage.ts` and
- * `../src/lib/stats.ts` are safe imports here because all three are pure,
- * import-nothing modules; if any of them ever grows a real dependency, that
+ * are the API server's business. `./ping-parser.ts`, `./vantage.ts`,
+ * `../src/lib/stats.ts` and `../src/lib/line-config.ts` are safe imports here because
+ * none of them imports an npm package; if any of them ever grows one, that
  * dependency would leak into the collector too, so keep them that way.
  *
  * Every cycle: ping every target in parallel, capture the vantage point
@@ -18,10 +18,10 @@
  * success. Never gate on ping's exit code — 100% loss is a valid measurement
  * (exit 2 on macOS), not a fault.
  */
-import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseTargets, resolveToken, type Target } from '../src/lib/line-config.js'
 import { median, stddev } from '../src/lib/stats.js'
 import { positiveNumberFromEnv } from './env.js'
 import { createLinkSampler, type LinkSampler, type LinkTransition } from './link-sampler.js'
@@ -33,67 +33,11 @@ import { createSpool, SPOOL_MAX_LINES, type PostResult } from './spool.js'
 import { captureVantage, type Vantage } from './vantage.js'
 import { captureWifi, type WifiSampleInput } from './wifi.js'
 
-type TargetScope = 'gateway' | 'wan'
-
-interface Target {
-  name: string
-  addr: string
-  /**
-   * Which side of the line the target sits on. Load-bearing, not decorative:
-   * this is how the home gateway is identified, and dropping it is what made
-   * the collector and the server disagree about which address that is (see
-   * `resolveExpectedGateway`).
-   */
-  scope: TargetScope
-}
-
-// Mirrors src/config.ts's DEFAULT_TARGETS (docs/DESIGN.md "Targets") —
-// duplicated rather than imported so this file stays free of any transitive
-// dependency on the API server's config module (see file header).
-const DEFAULT_TARGETS: Target[] = [
-  { name: 'gateway', addr: '192.168.1.1', scope: 'gateway' },
-  { name: 'cloudflare', addr: '1.1.1.1', scope: 'wan' },
-  { name: 'google', addr: '8.8.8.8', scope: 'wan' },
-]
-
-/**
- * Mirrors src/config.ts's `parseTargets` field for field, including the
- * required `scope` — same reason DEFAULT_TARGETS is mirrored rather than
- * imported (file header). The two must accept exactly the same string: they
- * read the same LINEWATCH_TARGETS out of the same environment, and a format the
- * server rejects at boot must not be one the collector quietly accepts.
- */
-function parseTargets(raw: string | undefined): Target[] {
-  if (!raw) return DEFAULT_TARGETS
-  // Comma-separated "name:addr:scope" entries, e.g. "gw:10.0.0.1:gateway,cf:1.1.1.1:wan".
-  return raw.split(',').map((entry) => {
-    const [name, addr, scope] = entry.trim().split(':')
-    if (!name || !addr || (scope !== 'gateway' && scope !== 'wan')) {
-      throw new Error(`invalid LINEWATCH_TARGETS entry "${entry}" (want "name:addr:gateway|wan")`)
-    }
-    return { name, addr, scope }
-  })
-}
-
-const TOKEN_FILE_PATH = join(homedir(), '.config', 'linewatch', 'token')
-
-function resolveToken(): string {
-  const envToken = process.env['LINEWATCH_TOKEN']
-  if (envToken) return envToken
-  if (existsSync(TOKEN_FILE_PATH)) {
-    const fileToken = readFileSync(TOKEN_FILE_PATH, 'utf-8').trim()
-    if (fileToken) return fileToken
-  }
-  throw new Error(
-    `No bearer token: set LINEWATCH_TOKEN or write one to ${TOKEN_FILE_PATH} (chmod 600).`,
-  )
-}
-
 const moduleDir = dirname(fileURLToPath(import.meta.url))
 
 const config = {
   apiUrl: process.env['LINEWATCH_API_URL'] ?? 'http://localhost:7731',
-  token: resolveToken(),
+  token: resolveToken(process.env['LINEWATCH_TOKEN']),
   targets: parseTargets(process.env['LINEWATCH_TARGETS']),
   probeCycleSeconds: positiveNumberFromEnv('LINEWATCH_PROBE_CYCLE_S', 30),
   pingCount: positiveNumberFromEnv('LINEWATCH_PING_COUNT', 20),
@@ -178,7 +122,7 @@ function resolveExpectedGateway(targets: Target[]): string | null {
 
 const expectedGateway = resolveExpectedGateway(config.targets)
 
-interface TargetSample {
+export interface TargetSample {
   target: string
   addr: string
   sent: number
@@ -561,15 +505,15 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
       resolve()
       return
     }
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }
 

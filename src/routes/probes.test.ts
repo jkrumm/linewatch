@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { parsePingOutput } from '../../collector/ping-parser.js'
+import type { TargetSample } from '../../collector/probe.js'
 import type { LinkTransition } from '../../collector/link-sampler.js'
 import { deriveOnHomeLine, type Vantage } from '../../collector/vantage.js'
 import type { WifiSampleInput } from '../../collector/wifi.js'
@@ -23,11 +24,7 @@ import type { WifiSampleInput } from '../../collector/wifi.js'
 const TOKEN = 'test-token-not-the-real-one-padded'
 const HOME_GW = '192.168.1.1'
 
-// Set before the route module is pulled in, because src/config.ts and
-// src/db/client.ts read the environment at import time. `:memory:` keeps the
-// test off any real database, the production record included (docs/storage.md).
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] = TOKEN
+// Set before the route module is pulled in, because src/config.ts reads it at import time.
 process.env['LINEWATCH_HOME_GATEWAY'] = HOME_GW
 
 const { probesRoutes } = await import('./probes.js')
@@ -63,11 +60,9 @@ function median(values: number[]): number {
 /**
  * One sample in exactly the shape collector/probe.ts's `pingTarget` returns —
  * built from the collector's parser rather than a hand-written literal, so a
- * field the parser starts reporting shows up here too. (`TargetSample` itself
- * is not exported from probe.ts, which is why this mirrors it instead of
- * importing it; exporting it would make the anchor total.)
+ * field the parser starts reporting shows up here too.
  */
-function sample(target: string, addr: string, output = CLEAN) {
+function sample(target: string, addr: string, output = CLEAN): TargetSample {
   const parsed = parsePingOutput(output)
   const rtts = parsed.rtts
   const hasData = rtts.length > 0

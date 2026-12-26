@@ -181,9 +181,8 @@ export class RouterPoller {
     // One fresh login per poll rather than a session kept alive between them.
     // The held session cost 64% of the carrier-side record: an eviction put the
     // client into a 15-minute re-login backoff, so 20 of 55 due polls over 4.5
-    // hours were stored. At the 10-minute cadence this is 72 logins/day against
-    // ~144 for repairing a session, it removes that failure mode instead of
-    // tuning it, and it loses nothing measurable — `down_sync_kbps` had zero
+    // hours were stored. At the 10-minute cadence this is 144 logins/day,
+    // it removes that failure mode instead of tuning it, and it loses nothing measurable — `down_sync_kbps` had zero
     // variance across all 20 samples the old scheme did store.
     await this.client.startSession()
 

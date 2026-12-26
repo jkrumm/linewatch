@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { emptyLedger } from './watchdog-ladder.js'
-import { disarm, isDisarmed, readLedger, rearm, writeLedger } from './watchdog-state.js'
+import { isDisarmed, readLedger, writeLedger } from './watchdog-state.js'
 
 const dirs: string[] = []
 function scratch(): string {
@@ -124,18 +124,14 @@ describe('the ledger on disk', () => {
 })
 
 describe('the disarm file', () => {
-  test('touching it and clearing it are both idempotent', () => {
+  test('the file standing there is what disarms', () => {
     const path = join(scratch(), 'disarmed')
     expect(isDisarmed(path)).toBe(false)
 
-    disarm(path)
-    disarm(path)
+    writeFileSync(path, '')
     expect(isDisarmed(path)).toBe(true)
 
-    // Cleared twice: re-arming something already armed must not throw, or the
-    // recovery path fails exactly when someone is trying to use it.
-    rearm(path)
-    rearm(path)
+    rmSync(path)
     expect(isDisarmed(path)).toBe(false)
   })
 })

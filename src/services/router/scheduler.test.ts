@@ -5,9 +5,6 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
  * sleep as inputs, so no socket is opened and no time passes.
  */
 
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
-
 const { pollWithRetry, lastStoredWan, buildExecutor, pollOnDemand, setRouterRuntimeForTest } =
   await import('./scheduler.js')
 const { RouterClient, RouterLoginError } = await import('./client.js')

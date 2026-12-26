@@ -23,9 +23,9 @@ import { redactRow, type RouterRow } from './redact.js'
  *
  *    So the session is no longer repaired, it is re-established: `startSession()`
  *    at the top of every poll, reads over that session, and the session simply
- *    goes stale until the next poll. At the 10-minute cadence that is 72
- *    logins/day against ~144 for keeping a session alive with a short repair
- *    backoff, it removes the backoff failure mode rather than tuning it, and it
+ *    goes stale until the next poll. At the 10-minute cadence that is 144
+ *    logins/day, one per poll; it removes the backoff failure mode rather than
+ *    tuning it, and it
  *    loses nothing measurable — `down_sync_kbps` had zero variance across all 20
  *    stored samples, so 10-minute resolution is well inside what this line's
  *    measured behaviour supports.

@@ -114,7 +114,7 @@ describe('buildRouterConfig', () => {
   it('derives the poll interval and the staleness bound from the cron pattern', () => {
     const { env, cleanup } = withPasswordFile('secret-from-file')
     try {
-      // The default cadence: one fresh login per poll, 72 logins a day.
+      // The default cadence: one fresh login per poll, 144 logins a day.
       const byDefault = buildRouterConfig(env)
       expect(byDefault.pollCron).toBe('*/10 * * * *')
       expect(byDefault.pollIntervalMs).toBe(10 * 60 * 1000)

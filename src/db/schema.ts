@@ -232,9 +232,8 @@ export const speedTest = sqliteTable(
 )
 
 /**
- * Timeline overlay. Nothing writes `intervention` or `link_change` in v1 — they
- * exist so router control (TP-Link reconnect, LAN/WLAN failover) can correlate an
- * action with the recovery it caused without a migration.
+ * Timeline overlay: interventions, link changes, app starts and notes, so an
+ * action can be correlated with the recovery it caused.
  */
 export const event = sqliteTable(
   'event',

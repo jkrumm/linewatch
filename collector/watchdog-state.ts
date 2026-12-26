@@ -37,7 +37,6 @@ import {
   openSync,
   readFileSync,
   renameSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -161,13 +160,4 @@ export function writeLedger(ledger: Ledger, path: string = DEFAULT_LEDGER_PATH):
 /** Both ways of standing the watchdog down are the same file; this is the read side. */
 export function isDisarmed(path: string = DEFAULT_DISARM_PATH): boolean {
   return existsSync(path)
-}
-
-export function disarm(path: string = DEFAULT_DISARM_PATH): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `disarmed at ${new Date().toISOString()}\n`, { mode: 0o600 })
-}
-
-export function rearm(path: string = DEFAULT_DISARM_PATH): void {
-  if (existsSync(path)) unlinkSync(path)
 }

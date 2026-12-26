@@ -766,6 +766,37 @@ describe('captureVantage', () => {
     })
   })
 
+  test('wires each command into its own fields', async () => {
+    const answers: Record<string, string> = {
+      route: ROUTE_DEFAULT,
+      ifconfig: IFCONFIG_M_EN0,
+      netstat: NETSTAT_EN0_WITH_ERRORS,
+      networksetup: SERVICE_ORDER,
+      ipconfig: IPCONFIG_GETSUMMARY,
+    }
+    const vantage = await captureVantage({
+      expectedGateway: '192.168.1.1',
+      run: async (args) => answers[args[0] ?? ''] ?? '',
+    })
+    expect(vantage).toEqual({
+      pathIf: 'en0',
+      pathClass: 'ethernet',
+      linkMedia: '100baseTX',
+      linkMbit: 100,
+      linkDuplex: 'full',
+      gatewayAddr: '192.168.1.1',
+      ifIerrs: 417,
+      ifOerrs: 23,
+      ifColl: 9,
+      ifIbytes: 34938024026,
+      ifObytes: 12509590061,
+      onHomeLine: 1,
+      linkMaxMbit: 1000,
+      dhcpBoundAt: new Date(2026, 6, 30, 15, 48, 29).getTime(),
+      linkWatchS: null,
+    })
+  })
+
   test('describes the real path when the route names one', async () => {
     // The other side of the branch, through the same harness: proves the
     // all-null result above comes from the no-route branch and not from a stub

@@ -24,7 +24,7 @@ export interface RouterConfig {
   password: string | null
   /**
    * croner pattern. Every 10 minutes: one fresh login per poll (see the
-   * `RouterClient` module doc), which is 72 logins/day, and measured sync rates
+   * `RouterClient` module doc), which is 144 logins/day, and measured sync rates
    * do not move fast enough for finer resolution to record anything more.
    */
   pollCron: string

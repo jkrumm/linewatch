@@ -104,46 +104,9 @@ import {
   readLedger,
   writeLedger,
 } from './watchdog-state.js'
+import { parseTargets, resolveToken } from '../src/lib/line-config.js'
 
 const moduleDir = dirname(fileURLToPath(import.meta.url))
-
-interface Target {
-  name: string
-  addr: string
-  scope: 'gateway' | 'wan'
-}
-
-const DEFAULT_TARGETS: Target[] = [
-  { name: 'gateway', addr: '192.168.1.1', scope: 'gateway' },
-  { name: 'cloudflare', addr: '1.1.1.1', scope: 'wan' },
-  { name: 'google', addr: '8.8.8.8', scope: 'wan' },
-]
-
-/** Same format the collector and the server both parse. One string, three readers, no drift. */
-function parseTargets(raw: string | undefined): Target[] {
-  if (!raw) return DEFAULT_TARGETS
-  return raw.split(',').map((entry) => {
-    const [name, addr, scope] = entry.trim().split(':')
-    if (!name || !addr || (scope !== 'gateway' && scope !== 'wan')) {
-      throw new Error(`invalid LINEWATCH_TARGETS entry "${entry}" (want "name:addr:gateway|wan")`)
-    }
-    return { name, addr, scope }
-  })
-}
-
-const TOKEN_FILE_PATH = join(homedir(), '.config', 'linewatch', 'token')
-
-function resolveToken(): string {
-  const envToken = process.env['LINEWATCH_TOKEN']
-  if (envToken) return envToken
-  if (existsSync(TOKEN_FILE_PATH)) {
-    const fileToken = readFileSync(TOKEN_FILE_PATH, 'utf-8').trim()
-    if (fileToken) return fileToken
-  }
-  throw new Error(
-    `No bearer token: set LINEWATCH_TOKEN or write one to ${TOKEN_FILE_PATH} (chmod 600).`,
-  )
-}
 
 function envFlag(name: string): boolean {
   return process.env[name] === '1'
@@ -151,7 +114,7 @@ function envFlag(name: string): boolean {
 
 const config = {
   apiUrl: process.env['LINEWATCH_API_URL'] ?? 'http://localhost:7731',
-  token: resolveToken(),
+  token: resolveToken(process.env['LINEWATCH_TOKEN']),
   targets: parseTargets(process.env['LINEWATCH_TARGETS']),
   /**
    * An IPv6 anchor, and the reason the ladder can tell `v4_only_down` from a

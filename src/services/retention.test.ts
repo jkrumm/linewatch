@@ -46,8 +46,13 @@ describe('retention', () => {
 
   test('refuses a window under the floor', async () => {
     const db = seed()
+    const exporter = new Exporter(db, sink, ctx)
+    exporter.ensureCursors()
+    await exporter.backfill({ delayMs: 0 })
+
     const result = await runRetention(db, { days: MIN_RETENTION_DAYS - 1, now: NOW })
     expect(result.ran).toBe(false)
+    expect(count(db, probeSample)).toBe(2)
   })
 
   test('deletes old samples and cycles, keeps outages, events and speed tests', async () => {

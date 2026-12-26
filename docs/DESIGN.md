@@ -350,8 +350,7 @@ probing from the host can.
 between polls and answered an eviction with a 15-minute re-login backoff, which
 measured at 36% coverage: 20 of 55 due polls stored over 4.5 hours, gaps
 alternating 300 s and 1500 s, because one drop silently swallowed the next three
-polls. Re-establishing the session per poll costs 72 logins a day against ~144
-for repairing a held one.
+polls. Re-establishing the session per poll costs 144 logins a day, one per poll.
 
 **It did not remove the failure mode, and the two claims that said so were
 wrong.** Per-attempt success roughly doubled — 33.5% under the held session,
@@ -467,7 +466,7 @@ Resource attributes on every point: `service.name=linewatch-app`, `service.names
 
 ClickStack keeps metrics 400 days and logs 30: an outage must outlive its log, which is why the close also goes out as the duration gauge. Not exported: `probe_cycle`'s NIC error and byte counters, `router_eth_port`, `router_host`, and the other `event` kinds and notes; all of those stay in SQLite (the last three indefinitely, the counters until retention).
 
-**Backfill.** `make otlp-backfill` replays the history that existed when the export first ran (`export_cursor.start`) with the original timestamps, 500 rows per batch and 250 ms apart (`LINEWATCH_BACKFILL_DELAY_MS`). The live tail owns everything after that line, so no row is sent twice. It is resumable per batch and skips a finished stream. Run once, on the mini, after the export is live.
+**Backfill.** `make otlp-backfill` replays the history that existed when the export first ran (`export_cursor.start`) with the original timestamps, 500 rows per batch and 1 s apart (`LINEWATCH_BACKFILL_DELAY_MS`). The live tail owns everything after that line, so no row is sent twice. It is resumable per batch and skips a finished stream. Run once, on the mini, after the export is live.
 
 **Retention.** The daily job (03:30, in the app, `LINEWATCH_RETENTION_DAYS=90`) deletes `probe_sample`, `probe_cycle`, `wifi_sample`, `router_line_sample`, `router_wan_sample` and `router_intf_sample` rows older than the window, 5,000 rows at a time with a pause between, so the single connection the API shares is never held. It keeps `outage`, `event` and `speed_test`. It refuses to run until every stream's backfill has finished, and it never deletes a row the live tail has not exported. The floor is 30 days: the longest lookback anything automatic reads is the watchdog's 48 h arming window over `router_line_sample` (`make watchdog-readiness`) and its 2-day action ledger. `make db-retain` runs the same pass once; `make db-vacuum` is the one VACUUM that returns the space (it stops the service, which is why the job does not do it).
 

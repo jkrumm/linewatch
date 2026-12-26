@@ -30,6 +30,7 @@
  *    would make the most diagnostic state on this host (link down) identical on
  *    the wire to a collector too old to have looked.
  */
+import { spawnBounded } from './bounded-spawn.js'
 
 export type PathClass = 'ethernet' | 'wifi' | 'cellular' | 'other'
 export type LinkDuplex = 'full' | 'half'
@@ -61,10 +62,9 @@ export interface Vantage {
   /** DHCP lease start on path_if, unix ms — see parseDhcpLeaseStart. */
   dhcpBoundAt: number | null
   /**
-   * Seconds of 1 Hz link sampling backing this cycle. Null here on purpose:
-   * this collector has no link sampler yet, and null reads as "link state
-   * unknown for this cycle" rather than "stable". The field is on the wire
-   * already so the server can store it the day the sampler lands.
+   * Seconds of 1 Hz link sampling backing this cycle. `captureVantage` leaves it
+   * null and the probe cycle fills it from the link sampler (link-sampler.ts).
+   * Null reads as "link state unknown for this cycle", never "stable".
    */
   linkWatchS: number | null
 }
@@ -616,9 +616,8 @@ export async function captureVantage(options: CaptureVantageOptions): Promise<Va
     }),
     linkMaxMbit: parseSupportedMedia(ifconfigOut),
     dhcpBoundAt: parseDhcpLeaseStart(dhcpOut),
-    // No link sampler in this collector yet. Null, not 0: 0 would claim a cycle
-    // that watched the link for zero seconds, which is a measurement; this is
-    // the absence of one.
+    // The probe cycle fills this from the link sampler. Null, not 0: 0 would claim
+    // a cycle that watched the link for zero seconds, which is a measurement.
     linkWatchS: null,
   }
 }
@@ -687,32 +686,16 @@ export async function runCommand(
   timeoutMs: number,
   report: (event: string, fields?: Record<string, unknown>) => void,
 ): Promise<string> {
-  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const proc = Bun.spawn(args, { stdout: 'pipe', stderr: 'ignore' })
-    // `stderr: 'ignore'` rather than 'pipe': an unread pipe can wedge a chatty
-    // command, and nothing here needs its stderr.
-    const output = Promise.all([new Response(proc.stdout).text(), proc.exited]).then(
-      ([stdout]) => stdout,
-    )
-    // Past the deadline the child is SIGKILLed and its output is abandoned: a
-    // grandchild that inherited stdout keeps the pipe open after the kill, and
-    // a child stuck in the kernel never exits, so neither may be waited on.
-    const deadline = new Promise<string>((resolve) => {
-      timer = setTimeout(() => {
-        report('vantage.command_timeout', { command: args[0], timeoutMs })
-        proc.kill('SIGKILL')
-        resolve('')
-      }, timeoutMs)
-    })
-    return await Promise.race([output, deadline])
+    const { stdout, timedOut } = await spawnBounded(args, timeoutMs)
+    if (!timedOut) return stdout
+    report('vantage.command_timeout', { command: args[0], timeoutMs })
+    return ''
   } catch (err) {
     report('vantage.command_error', {
       command: args[0],
       error: err instanceof Error ? err.message : String(err),
     })
     return ''
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
   }
 }

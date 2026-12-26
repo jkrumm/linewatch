@@ -15,9 +15,6 @@ import type { RouterPoller } from '../services/router/poll.js'
  * rows it created (by id) rather than clearing the table.
  */
 
-process.env['LINEWATCH_DB'] = ':memory:'
-process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
-
 const { routerActionRoutes } = await import('./router-actions.js')
 const { routerRoutes } = await import('./router.js')
 const { db } = await import('../db/client.js')

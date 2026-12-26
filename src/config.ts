@@ -1,59 +1,11 @@
 import { parseEnv } from 'basalt-server/env'
 import { Cron } from 'croner'
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { z } from 'zod'
-
-export type TargetScope = 'gateway' | 'wan'
-
-export interface Target {
-  name: string
-  addr: string
-  scope: TargetScope
-}
-
-// docs/DESIGN.md "Targets" — gateway distinguishes "router down" from "WAN
-// down"; two WAN anchors on two different networks so a single
-// provider's outage or ICMP deprioritisation cannot register as a local
-// outage (a WAN outage requires both to fail in the same cycle).
-const DEFAULT_TARGETS: Target[] = [
-  { name: 'gateway', addr: '192.168.1.1', scope: 'gateway' },
-  { name: 'cloudflare', addr: '1.1.1.1', scope: 'wan' },
-  { name: 'google', addr: '8.8.8.8', scope: 'wan' },
-]
-
-function parseTargets(raw: string | undefined): Target[] {
-  if (!raw) return DEFAULT_TARGETS
-  // LINEWATCH_TARGETS overrides the default set: comma-separated
-  // "name:addr:scope" entries, e.g. "gw:10.0.0.1:gateway,cf:1.1.1.1:wan".
-  return raw.split(',').map((entry, index) => {
-    const [name, addr, scope] = entry.trim().split(':')
-    if (!name || !addr || (scope !== 'gateway' && scope !== 'wan')) {
-      throw new Error(
-        `LINEWATCH_TARGETS: entry ${index + 1} is invalid (want "name:addr:gateway|wan")`,
-      )
-    }
-    return { name, addr, scope }
-  })
-}
-
-const TOKEN_FILE_PATH = join(homedir(), '.config', 'linewatch', 'token')
-
-function resolveToken(envToken: string | undefined): string {
-  if (envToken) return envToken
-  if (existsSync(TOKEN_FILE_PATH)) {
-    const fileToken = readFileSync(TOKEN_FILE_PATH, 'utf-8').trim()
-    if (fileToken) return fileToken
-  }
-  throw new Error(
-    `No bearer token: set LINEWATCH_TOKEN or write one to ${TOKEN_FILE_PATH} (chmod 600). Run "make collector-setup" to generate it.`,
-  )
-}
+import { parseTargets, resolveToken, type Target } from './lib/line-config.js'
 
 /**
- * A cycle is "degraded" when its worst target lost at least this share of its
- * packets while still getting *something* back. The outage state machine only
+ * A cycle is "degraded" when every WAN anchor lost at least this share of its
+ * packets (src/db/range-summary.ts). The outage state machine only
  * opens a row when `received === 0`, so everything below that is invisible in
  * the outage table: the recovered data holds a cycle at 12:41 that lost up to
  * 80% across all four targets and produced zero outage rows. 20% is roughly

@@ -515,6 +515,10 @@ next `up` push took the call back. The monitor now reads `down` while the ladder
 (`lastEscalationTs` at or after `t0`, `escalationStands`), and `up` with the disarm file there. Rungs, gates and
 `escalationQuietS` are unchanged.
 
+`escalationQuietS` counts per ladder (`ladderEscalationTs`). It was read from the last escalation of any ladder. A
+second outage that ran out within an hour of an earlier page therefore got none, and the monitor read `up` for it. A new
+ladder needs `exhaustAtS` to run out, which bounds how often a flapping line can page.
+
 ### Conditions for arming, as measured
 
 - **Poll coverage ≥80% of due polls over 48 h, p90 spacing ≤20 min.** Read on

@@ -2925,6 +2925,39 @@ describe('a call for a human lasts until the outage ends', () => {
     }
   })
 
+  test.each([
+    ['a reconnect that was never sent', true],
+    ['an exhausted ladder', false],
+  ])('%s: a second outage inside the quiet period is called too', (_, appDead) => {
+    const secondAtS = 1_500
+    const ticks = walk({
+      untilS: 3_000,
+      // The reboot switched off, as above: with it on the watchdog latches and reads down anyway.
+      at: (atS, now) => ({
+        ...(atS < 1_200
+          ? wanDown(now)
+          : atS < secondAtS || atS >= 2_700
+            ? lineUp(now)
+            : wanDown(now, T0 + secondAtS * 1000)),
+        policy: { ...DEFAULT_POLICY, armed: true, rebootEnabled: appDead },
+      }),
+      appDead: () => appDead,
+    })
+    const pagedAt = ticks.filter((tick) => tick.out.action === 'escalate').map((tick) => tick.atS)
+    const closedAt = ticks.filter((tick) => tick.out.closed !== null).map((tick) => tick.atS)
+    expect(pagedAt).toHaveLength(2)
+    expect(closedAt).toHaveLength(2)
+    expect(pagedAt[1]).toBe(secondAtS + DEFAULT_POLICY.exhaustAtS)
+    expect(pagedAt[1]! - pagedAt[0]!).toBeLessThan(DEFAULT_POLICY.escalationQuietS)
+
+    for (const tick of ticks) {
+      const standing = pagedAt.some(
+        (from, index) => tick.atS >= from && tick.atS < closedAt[index]!,
+      )
+      expect([tick.atS, push(tick, false).status]).toEqual([tick.atS, standing ? 'down' : 'up'])
+    }
+  })
+
   test('an escalation from an earlier ladder does not count', () => {
     const open = ledger().ladder
     expect(escalationStands({ ladder: { ...open, t0: T0 }, lastEscalationTs: T0 - 1 }, false)).toBe(

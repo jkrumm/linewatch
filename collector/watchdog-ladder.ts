@@ -1227,9 +1227,10 @@ function evaluate(input: LadderInput, outageClass: OutageClass): LadderDecision 
   const rebootIsDue = downForS >= rebootDueAt && ledger.ladder.rung !== 'observe'
 
   if (downForS >= policy.exhaustAtS) {
-    const quiet =
-      ledger.lastEscalationTs !== null &&
-      now - ledger.lastEscalationTs < policy.escalationQuietS * 1000
+    // The quiet period belongs to the open ladder. An earlier outage's page tells nobody
+    // about this one, and its monitor reads up until this ladder has called itself.
+    const escalatedAt = ladderEscalationTs(ledger)
+    const quiet = escalatedAt !== null && now - escalatedAt < policy.escalationQuietS * 1000
 
     // An outage can be this old before the reconnect was ever offered: the process
     // started late, or something held the rung. The cheap rung still goes first, and

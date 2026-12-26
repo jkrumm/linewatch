@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from 'basalt-server/process'
-import { startServerProcess, type ServerProcess } from 'basalt-server/test'
+import { startServerProcess, until, type ServerProcess } from 'basalt-server/test'
 
 /**
  * The process smoke: the real entry file as a child process, booted the way launchd boots it
@@ -19,6 +19,17 @@ const entry = join(import.meta.dir, 'index.ts')
 const home = mkdtempSync(join(tmpdir(), 'linewatch-boot-'))
 
 let server: ServerProcess | undefined
+
+const serviceStartEvent = (): { detail: string } | null => {
+  const database = new Database(join(home, 'linewatch.db'), { readonly: true })
+  try {
+    return database
+      .query<{ detail: string }, []>("SELECT detail FROM event WHERE kind = 'config_change'")
+      .get()
+  } finally {
+    database.close()
+  }
+}
 
 const started = (): ServerProcess => {
   if (!server) throw new Error('the server did not start')
@@ -70,17 +81,15 @@ describe('process smoke', () => {
     })
   })
 
-  test('the service_start event carries the version /health answers', () => {
-    const database = new Database(join(home, 'linewatch.db'), { readonly: true })
-    const row = database
-      .query<{ detail: string }, []>("SELECT detail FROM event WHERE kind = 'config_change'")
-      .get()
-    database.close()
-    expect(JSON.parse(row!.detail)).toMatchObject({
+  test('the service_start event carries the version /health answers', async () => {
+    // The schedules boot step writes this event after the listener has answered /health, so
+    // it is polled for, not read once.
+    const row = await until(serviceStartEvent, 'the service_start event', 10_000)
+    expect(JSON.parse(row.detail)).toMatchObject({
       reason: 'service_start',
       version: '0123456789abcdef0123456789abcdef01234567',
     })
-  })
+  }, 15_000)
 
   test('a boot that fails after telemetry started still sends it', async () => {
     const received: string[] = []

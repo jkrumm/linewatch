@@ -90,7 +90,7 @@ export function parsePingOutput(output: string): PingResult {
 }
 
 /** Fewest sequence numbers a killed run must have printed to count as a measurement. */
-export const PARTIAL_MIN_SEQUENCES = 5
+const PARTIAL_MIN_SEQUENCES = 5
 
 const REPLY_LINE = /icmp_seq=(\d+)\b.*time=([\d.]+)\s*ms/
 const TIMEOUT_LINE = /^Request timeout for icmp_seq (\d+)/

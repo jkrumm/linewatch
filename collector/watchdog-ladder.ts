@@ -633,7 +633,7 @@ export function classify(input: LadderInput): OutageClass {
  * healthy. Acting on it is deliberately refused (one flaky observer must not reboot the
  * router); this is what lets `decide` say so.
  */
-export function sourcesDisagree(input: LadderInput): boolean {
+function sourcesDisagree(input: LadderInput): boolean {
   const self = measuredSelf(input.self)
   const usableRecord = freshRecord(input)
   if (self === null || usableRecord === null) return false

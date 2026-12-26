@@ -158,7 +158,7 @@ spools failed batches and replays them verbatim, so ingest has to be idempotent
 record.
 
 Everything except `id`/`ts` is nullable, and that is load-bearing rather than
-lax. The collector is native under launchd and the API is in Docker, so they
+lax. The collector and the API are separate launchd jobs, so they
 deploy independently: a collector predating a field must still write a valid
 row, and the 945 rows recovered from the 2026-07-30 corruption have no vantage
 to claim. Unparseable is `null`. A fabricated `1000` for `link_mbit` or an
@@ -407,7 +407,7 @@ Everything else is open on the tailnet.
 
 | Route | Purpose |
 |-|-|
-| `GET /health` | `make verify`, the deploy wait, the old container healthcheck |
+| `GET /health` | `make verify`, the deploy wait |
 | `POST /api/probes` | batch ingest from the collector: one cycle, one sample per target, plus the optional `cycle` vantage (bearer) |
 | `GET /api/status` | now: up/down, ongoing outage, last sample per target, last speed test, latest vantage (negotiated link, the NIC's supported ceiling, DHCP bind time) |
 | `GET /api/outages?from&to&minDuration` | list, plus a range `summary` when both bounds are given |

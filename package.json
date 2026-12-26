@@ -13,8 +13,7 @@
     "format:check": "bun fmt --no-script --check",
     "typecheck": "bun check --no-script",
     "test": "bun test",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@elysia/openapi": "2.0.0-rc.1",

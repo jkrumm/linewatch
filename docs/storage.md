@@ -1,7 +1,6 @@
 # Storage — `~/.local/share/linewatch/linewatch.db`
 
-*Where `linewatch.db` lives, how it got out of the Docker volume, how backup and
-restore work, and how to go back.*
+*Where `linewatch.db` lives, and how backup and restore work.*
 
 ## The rule
 
@@ -14,8 +13,7 @@ Since the app is a native process, a host-side `sqlite3` open is an ordinary
 same-kernel open and SQLite's locks work — WAL lets `make db-counts` read while
 the app writes. What is **never** allowed is the pairing that corrupted this
 database on 2026-07-30: a host process and a *container* holding one file open
-together (below). Nothing starts the container any more; the volume is only the
-rollback.
+together (below).
 
 | Want to… | Do |
 |-|-|
@@ -27,63 +25,24 @@ rollback.
 | Rehearse a restore | any `db-*` target with `DB_FILE=/tmp/scratch.db` — never touches the record or the service |
 | Reclaim freed pages | `make db-vacuum` (stops the app, vacuums, starts it) |
 | Run the API natively while developing | `bun run dev` — throwaway DB in `./.dev-data`, never the record |
-| Go back to the container | `make rollback-to-container` (below) |
 
 ## The move out of the volume (2026-11-14)
 
-**Why.** The mini's Colima VM held 4–6 GiB of host memory for containers using
-0.6 GiB, and a `vz` VM never returns memory while it runs. The VM can only be off
-by default once nothing always-on needs it, and linewatch was one of the three
-always-on containers — at about 50 MiB. Its collector, heartbeat and watchdog were
-already native; the API is now too.
+The database lived in the `linewatch-data` Docker volume while the API ran in a
+Colima container. The mini's VM held 4–6 GiB of host memory for containers using
+0.6 GiB, so the API moved to a launchd job and the database to the host file above.
+The rollback window closed on 2026-11-21, and the container files and the move and
+rollback targets are gone from the repo (git history has them).
 
-**What changed.**
+The volume itself is not touched by anything here. Removing it
+(`docker volume rm linewatch-data`) is the owner's deliberate act.
 
-| | Before | After |
-|-|-|-|
-| API + Ookla + poller | container, `:7731` on loopback | launchd job `com.jkrumm.linewatch-app`, same port, same Caddy door |
-| Database | `linewatch-data` volume (inside the VM) | `~/.local/share/linewatch/linewatch.db` |
-| Secrets | `.env` written by `make env` | the app reads `~/.config/linewatch/{token,router-password}` itself, like the collector |
-| Ookla CLI | in the image | `~/.local/bin/speedtest` (`make speedtest-install`, pinned URL) |
-| Log bound | docker `json-file` 10 MB x 3 | `collector/app.ts` truncates `~/Library/Logs/linewatch-app.log` in place at 8 MiB, one `.1` generation |
-| Deploy proof | image fingerprint == working tree | `make deploy` asks the kernel: the process on `:7731` runs from the release directory and holds the database open |
+The app runs from a release directory under `~/.local/share/linewatch/releases/`,
+beside the database; a release switch never moves or copies the database.
 
-**The move itself is `make db-move`, once.** Order is the safety argument: the
-container is stopped first (no writer on the volume), the database goes through a
-`.backup` snapshot (WAL included, integrity-gated) into `./backups`, the host copy
-is compared with the volume **table by table and by the newest `probe_sample`
-time** before the app has ever started, and the volume is never written. A failed
-comparison deletes the host copy and starts the container again. The collector's
-spool covers the stop window (it keeps measuring and replays on the next good
-cycle), which is why the move does not write a fake outage into the record.
-
-`make deploy` refuses to start on an empty record while the volume still holds the
-real one (`FRESH=1` overrides, deliberately). The app runs from a release directory
-under `~/.local/share/linewatch/releases/`, beside the database; a release switch
-never moves or copies the database.
-
-**What the native speed test measures differs from the container's.** The
-container's tests went through the Colima NAT; the native ones go from the host's
-own interface. If the speed history shifts at the cut-over, that is the VM's NAT
-overhead leaving the measurement, not the line — the `config_change` event the
-app writes at start marks the date.
-
-### Rollback
-
-The `linewatch-data` volume is **left untouched for seven days (until
-2026-11-21)** and `docker-compose.yml` / `Dockerfile` stay in the repo for exactly
-this. Do not delete the volume before then.
-
-`make rollback-to-container` does the whole way back, and it carries the
-**native record** back rather than reinstating the old volume (which would
-discard every measurement taken since the move): it stops and unloads the app and
-removes its plist, takes a verified snapshot of the host database, archives the
-volume's own database as `backups/linewatch-volume-pre-rollback-<stamp>.db`,
-imports the snapshot into the volume (row-count checked), and starts the
-container. Needs Colima running. The host database file stays where it is.
-
-After the seven days: `docker volume rm linewatch-data` is a deliberate act, never
-`down -v` (the volume is `external: true`, so Compose refuses to delete it).
+The native speed tests go from the host's own interface, the earlier container's
+went through the Colima NAT. A shift in the speed history at that date is the NAT
+overhead leaving the measurement, not the line; a `config_change` event marks it.
 
 ## Why the volume existed — the failure it replaced
 
@@ -119,8 +78,8 @@ whatever the container is for.
 ## The guard that stays
 
 `src/db/client.ts` still refuses (`DatabaseOnVolumeError`) to open a database
-under `<repo>/data` from the host. That directory is where `docker-compose.yml`
-mounts the old volume, so on the host it is a hole in the ground: a bare
+under `<repo>/data` from the host. That directory is where the retired container
+mounted the old volume, so on the host it is a hole in the ground: a bare
 `bun run src/index.ts` with no `LINEWATCH_DB` would resolve the default
 `./data/linewatch.db` there, silently create a brand-new empty migrated database,
 and report success while the record sat elsewhere. A loud crash beats silent
@@ -229,15 +188,6 @@ collide on the archive's timestamped name — a drill artifact, not a live path.
 - A `.backup` of a WAL database is itself WAL-mode and cannot be opened
   `-readonly` without its `-shm`; every snapshot and archive here is switched to
   `journal_mode=delete` before it is verified.
-- **The volume-side targets stream, they never bind-mount.** Colima's shared mounts
-  are an explicit list (`~/.colima/default/colima.yaml`) that no longer includes this
-  checkout, so a `-v ./backups:/backups` write by a container lands inside the VM and
-  the host sees nothing — the first `db-move` attempt on 2026-11-14 hit exactly that
-  (and failed safe: the container came back, the volume was never written).
-  `volume-backup` takes the `.backup` snapshot inside a throwaway container, streams
-  it out on stdout and re-checks it on the host; `rollback-to-container` streams the
-  native snapshot in on stdin. Also: `docker compose build` resolves base images over
-  the VM's network, which timed out — nothing here builds.
 - **`make deploy` is the only thing that renders the app's plist.** It carries the
   release directory, the released sha, the `bun` path and the database path; no
   checkout path, so a moved checkout does not touch the running app.

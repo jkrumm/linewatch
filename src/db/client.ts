@@ -10,10 +10,10 @@ import * as schema from './schema.js'
 const moduleDir = dirname(fileURLToPath(import.meta.url))
 
 /**
- * `<repo>/data` is where docker-compose.yml mounts the `linewatch-data` volume,
- * so inside a container it *is* the database and on the host it is a hole in the
+ * `<repo>/data` is where the retired container mounted the `linewatch-data` volume,
+ * so inside such a container it *is* the database and on the host it is a hole in the
  * ground. Since 2026-11-14 the record lives at `~/.local/share/linewatch` and the
- * volume is only the rollback. Derived from this file's own location rather than
+ * volume is only a leftover. Derived from this file's own location rather than
  * the process cwd, so it holds for `bun run src/index.ts` from anywhere.
  */
 const CONTAINER_OWNED_DIR = resolve(moduleDir, '../../data')
@@ -58,8 +58,8 @@ function canonical(p: string): string {
 }
 
 /**
- * True for a process running inside a container. `LINEWATCH_DOCKER` is set by
- * docker-compose.yml; `/.dockerenv` is created by the daemon in every container
+ * True for a process running inside a container. `LINEWATCH_DOCKER` was set by
+ * the retired compose file; `/.dockerenv` is created by the daemon in every container
  * and is the fallback for a hand-run container that forgot the env var. Both are
  * false on the macOS host, which is the case that has to fail.
  */
@@ -101,7 +101,7 @@ function assertContainerOwned(dbPath: string): void {
     [
       `Refusing to open ${resolved} from the host.`,
       '',
-      `${CONTAINER_OWNED_DIR} is where docker-compose.yml mounts the pre-2026-11-14`,
+      `${CONTAINER_OWNED_DIR} is where the retired container mounted the pre-2026-11-14`,
       "'linewatch-data' Docker volume, so nothing real lives at this path on the host.",
       'Opening it here would silently create a NEW empty database and write into nothing —',
       'while the record is at ~/.local/share/linewatch/linewatch.db (LINEWATCH_DB in the',

@@ -45,7 +45,7 @@ export const probeSample = sqliteTable(
  * home line at all.
  *
  * Everything except id/ts is nullable, deliberately. The collector runs natively
- * under launchd and the API runs in Docker, so they deploy independently: a
+ * and the API runs as separate launchd jobs, so they deploy independently: a
  * collector predating any of these fields must still write a valid row, and the
  * 945 rows that predate the table have no vantage to claim.
  */

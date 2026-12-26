@@ -3,8 +3,7 @@
 	heartbeat-setup heartbeat-teardown heartbeat-status heartbeat-logs router-reconnect router-reboot \
 	watchdog-setup watchdog-teardown watchdog-status watchdog-logs watchdog-arm watchdog-disarm \
 	watchdog-readiness watchdog-state \
-	db-counts db-shell db-backup db-vacuum db-restore db-move otlp-backfill db-retain \
-	volume-counts volume-backup container-env rollback-to-container
+	db-counts db-shell db-backup db-vacuum db-restore otlp-backfill db-retain
 .DEFAULT_GOAL := help
 
 REPO_DIR      := $(shell pwd)
@@ -23,14 +22,10 @@ COLLECTOR_LOG := $(LOG_DIR)/linewatch-collector.log
 # entry as disallowed, nothing clears it but a NEW Label. Never "tidy" this name
 # back — see collector/run-agent.sh for the full mechanism.
 PLIST_LABEL   := com.jkrumm.linewatch-collector-agent
-# Retired label, booted out + removed by `install-collector` so the burned
-# entry cannot keep a second copy of the probe alive alongside the new one.
-OLD_PLIST_LABEL := com.jkrumm.linewatch-collector
 
 # The app: one native launchd job on 127.0.0.1:7731 (collector/app.ts). Rendered by
 # `make deploy` (scripts/deploy.ts) from the release's own
-# collector/com.jkrumm.linewatch-app.plist.template. It ran in a
-# Colima container until 2026-11-14; docs/storage.md has the move and the rollback.
+# collector/com.jkrumm.linewatch-app.plist.template.
 APP_LABEL     := com.jkrumm.linewatch-app
 APP_LOG       := $(LOG_DIR)/linewatch-app.log
 APP_PLIST     := $(LAUNCHAGENTS)/$(APP_LABEL).plist
@@ -58,29 +53,9 @@ SUBMAKE       := $(MAKE)
 SERVICE_STOP  = $(if $(IS_LIVE),$(SUBMAKE) --no-print-directory app-stop,echo "  · drill on $(DB_FILE) — leaving the running service alone")
 SERVICE_START = $(if $(IS_LIVE),$(SUBMAKE) --no-print-directory app-start,echo "  · drill on $(DB_FILE) — service untouched")
 
-# The pre-2026-11-14 home of the record, kept untouched for the rollback window:
-# the named Docker volume the host cannot open. Only the one-time `db-move` and
-# `rollback-to-container` reach it, through a throwaway container (docs/storage.md).
-LIVE_VOLUME   := linewatch-data
-VOLUME        := $(LIVE_VOLUME)
-VOLUME_DB     := /app/data/linewatch.db
-# Compose derives its project name from the directory; the container-side targets
-# assert that the fixed `container_name: linewatch` belongs to *this* project.
-COMPOSE_PROJECT := $(notdir $(REPO_DIR))
-HOST_OWNER    := $(shell id -u):$(shell id -g)
+REQUIRE_DB = @test -f "$(DB_FILE)" || { echo "  ✗ no database at $(DB_FILE) — the app has not run here yet (make deploy)."; exit 1; }
 
-# A throwaway container from this project's own image with the volume mounted, run
-# as root (it writes the app-owned volume). Data crosses to and from the host on
-# stdout / stdin and NEVER through a bind mount: Colima's shared mounts are an
-# explicit list that does not include this checkout (2026-11-14), so a `-v ./backups`
-# silently landed the snapshot inside the VM and the host never saw it.
-VOLUME_RUN = docker compose run --rm --no-deps -T --user 0:0 -v "$(VOLUME):/app/data" --entrypoint sh linewatch -c
-# compose refuses to parse docker-compose.yml without ./.env (it is the container's
-# env_file); the volume-side targets carry no secret, so an empty one is enough.
-REQUIRE_VOLUME = @[ -f .env ] || { : > .env; chmod 600 .env; }; docker volume inspect $(VOLUME) >/dev/null 2>&1 || { echo "  ✗ Docker volume '$(VOLUME)' does not exist — nothing to move."; exit 1; }
-REQUIRE_DB = @test -f "$(DB_FILE)" || { echo "  ✗ no database at $(DB_FILE) — the app has not run here yet (make deploy, or make db-move for the pre-2026-11-14 record)."; exit 1; }
-
-# The Ookla CLI, pinned in the URL like the Dockerfile's linux build was. The
+# The Ookla CLI, pinned in the URL. The
 # macOS build is one universal binary.
 SPEEDTEST_BIN := $(HOME)/.local/bin/speedtest
 SPEEDTEST_URL := https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-macosx-universal.tgz
@@ -208,8 +183,8 @@ env: ## Ensure the bearer token exists (idempotent; `deploy` does this for you)
 	fi
 
 speedtest-install: ## Install the Ookla CLI to ~/.local/bin (idempotent; `deploy` does this for you)
-	@# The speed-test runner shells out to `speedtest`. In the container the
-	@# Dockerfile put it there; natively it has to be on the PATH the plist sets.
+	@# The speed-test runner shells out to `speedtest`, which has to be on the PATH
+	@# the plist sets.
 	@# Fetched into a fresh directory, never into the checkout.
 	@if [ -x "$(SPEEDTEST_BIN)" ] && "$(SPEEDTEST_BIN)" --version >/dev/null 2>&1; then \
 		echo "  · speedtest already at $(SPEEDTEST_BIN)"; exit 0; \
@@ -228,14 +203,7 @@ speedtest-install: ## Install the Ookla CLI to ~/.local/bin (idempotent; `deploy
 deploy: env speedtest-install ## THE deploy: release origin/master (never this tree), switch the service to it, roll back if it never serves
 	@# Callable from any checkout, a linked worktree included: scripts/deploy.ts
 	@# fetches, exports origin/master into releases/<sha> and points the launchd job
-	@# there. The database stays where it is. Refuses to start an EMPTY record while
-	@# the old one is still in the Docker volume: the app would migrate a fresh
-	@# database, the collector's spool would fill it, and the history would look lost.
-	@# `db-move` is the one-time move. Fails open (no docker, no volume) so it can
-	@# never block a healthy host; FRESH=1 is the policy override for an empty start.
-	@if [ ! -f "$(LIVE_DB)" ] && [ -z "$(FRESH)" ] && docker volume inspect $(LIVE_VOLUME) >/dev/null 2>&1; then \
-		echo "  ✗ no database at $(LIVE_DB), but the $(LIVE_VOLUME) volume still holds the record — run 'make db-move' once. (FRESH=1 starts empty on purpose.)"; exit 1; \
-	fi
+	@# there. The database stays where it is.
 	@command -v bun >/dev/null 2>&1 || { echo "  ✗ bun not installed — run: brew bundle install"; exit 1; }
 	@mkdir -p "$(DB_DIR)" "$(LOG_DIR)"
 	@lockf -t 600 "$(DB_DIR)/.deploy.lock" bun scripts/deploy.ts
@@ -503,125 +471,6 @@ db-restore: ## Restore the database from a snapshot in ./backups: make db-restor
 	$(SERVICE_START); \
 	exit $$STATUS
 
-# ── The move out of the Docker volume, and the way back (docs/storage.md) ────
-
-volume-counts: ## Row counts per table in the Docker volume's database (read-only; the pre-move record)
-	$(REQUIRE_VOLUME)
-	@# A throwaway container, so this answers while the container service is down
-	@# — which is exactly when a move wants to be checked. Not root: a root-owned
-	@# `-shm` left behind by a read would lock the app (uid 999) out of its own file.
-	@docker compose run --rm --no-deps -T -v "$(VOLUME):/app/data" --entrypoint sh linewatch -c 'if [ ! -f $(VOLUME_DB) ]; then echo "  · no database in volume $(VOLUME)"; exit 0; fi; \
-		for t in $$(sqlite3 -readonly $(VOLUME_DB) "select name from sqlite_master where type='\''table'\'' order by name"); do printf "  %-24s %s\n" "$$t" "$$(sqlite3 -readonly $(VOLUME_DB) "select count(*) from \"$$t\"")"; done; \
-		printf "  %-24s %s\n" "probe_sample max ts" "$$(sqlite3 -readonly $(VOLUME_DB) "select coalesce(max(ts),0) from probe_sample")"'
-
-volume-backup: ## Verified snapshot of the Docker volume's database into ./backups (streamed out); SNAP=<name>.db names it
-	$(REQUIRE_VOLUME)
-	@mkdir -p "$(BACKUP_DIR)"
-	@# The snapshot is taken inside the container (`.backup`, WAL included), checked
-	@# there, streamed out on stdout and checked AGAIN on the host — diagnostics go to
-	@# stderr because stdout is the database.
-	@OUT="$(BACKUP_DIR)/$(if $(SNAP),$(SNAP),linewatch-volume-$$(date -u +%Y%m%dT%H%M%SZ).db)"; \
-	$(VOLUME_RUN) 'set -e; \
-		[ "$$(sqlite3 -readonly $(VOLUME_DB) "pragma integrity_check")" = ok ] || { echo "  ✗ source fails integrity_check — refusing to snapshot a corrupt database" >&2; exit 1; }; \
-		T=/tmp/snap.db; \
-		sqlite3 $(VOLUME_DB) ".backup $$T"; \
-		sqlite3 $$T "pragma journal_mode=delete" >/dev/null; \
-		[ "$$(sqlite3 -readonly $$T "pragma integrity_check")" = ok ] || { echo "  ✗ snapshot fails integrity_check" >&2; exit 1; }; \
-		cat $$T' > "$$OUT" \
-	&& [ "$$(sqlite3 -readonly "$$OUT" "pragma integrity_check")" = ok ] \
-	|| { rm -f "$$OUT"; echo "  ✗ the streamed snapshot is missing or fails integrity_check on the host — nothing was kept"; exit 1; }; \
-	rm -f "$$OUT"-wal "$$OUT"-shm; \
-	echo "  ✓ backups/$$(basename $$OUT) — $$(sqlite3 -readonly "$$OUT" "select count(*) from probe_sample") probe_sample rows, $$(du -h "$$OUT" | cut -f1)"
-
-# One-time. The ordering is the safety argument: the container is stopped before
-# anything is read (no writer on the volume), the copy goes through a `.backup`
-# snapshot (WAL included, integrity-gated), the host file is compared with the
-# volume table by table AND by newest sample time before the app is ever started,
-# and the volume is never written. The collector's spool covers the window — it
-# keeps measuring while the API is down and replays on the next good cycle.
-db-move: ## ONE-TIME: stop the container, copy the volume's database to the host, compare, then `make deploy`
-	$(REQUIRE_VOLUME)
-	@if [ -f "$(LIVE_DB)" ]; then \
-		echo "  ✗ $(LIVE_DB) already exists — the move has happened (or the app started empty). Refusing to overwrite a host database; move it aside by hand if you mean to redo this."; exit 1; \
-	fi
-	@# No `docker compose build`: the image the container ran from is already here,
-	@# and a build resolves its base images over the VM's network — which timed out
-	@# on the first real move and would have failed it before anything was touched.
-	@# `compose run` builds only if the image is genuinely absent.
-	@mkdir -p "$(DB_DIR)" "$(BACKUP_DIR)"
-	docker compose down
-	@STATUS=0; \
-	( set -e; \
-		SNAP="linewatch-move-$$(date -u +%Y%m%dT%H%M%SZ).db"; \
-		$(SUBMAKE) --no-print-directory volume-backup SNAP="$$SNAP"; \
-		$(SUBMAKE) --no-print-directory volume-counts > "$(BACKUP_DIR)/.move-before.txt"; \
-		cp "$(BACKUP_DIR)/$$SNAP" "$(LIVE_DB)"; \
-		chmod 600 "$(LIVE_DB)"; \
-		[ "$$(sqlite3 -readonly "$(LIVE_DB)" "pragma integrity_check")" = ok ] || { echo "  ✗ the host copy fails integrity_check"; exit 1; }; \
-		$(SUBMAKE) --no-print-directory db-counts > "$(BACKUP_DIR)/.move-after.txt"; \
-		if ! diff "$(BACKUP_DIR)/.move-before.txt" "$(BACKUP_DIR)/.move-after.txt"; then \
-			echo "  ✗ the host copy differs from the volume (diff above: < volume, > host)"; exit 1; \
-		fi; \
-		echo "  ✓ host copy equals the volume — every table and the newest sample time:"; \
-		cat "$(BACKUP_DIR)/.move-after.txt" );   STATUS=$$?; \
-	if [ $$STATUS -ne 0 ]; then \
-		rm -f "$(LIVE_DB)" "$(LIVE_DB)-wal" "$(LIVE_DB)-shm"; \
-		echo "  ! move failed — starting the container again; the volume was never written"; \
-		docker compose up -d; \
-		exit $$STATUS; \
-	fi
-	@echo "  · the $(LIVE_VOLUME) volume is untouched and is the rollback for 7 days (docs/storage.md)"
-	$(SUBMAKE) deploy
-
-container-env: env ## (internal, rollback) Write ./.env for the compose container: bearer token + router password
-	@TOKEN=$$(cat "$(TOKEN_FILE)"); \
-	if [ -f .env ]; then grep -vE '^LINEWATCH_(TOKEN|ROUTER_PASSWORD|UID|GID)=' .env > .env.tmp || true; else : > .env.tmp; fi; \
-	chmod 600 .env.tmp; \
-	printf 'LINEWATCH_TOKEN=%s\n' "$$TOKEN" >> .env.tmp; \
-	if [ -s "$(ROUTER_PW_FILE)" ]; then \
-		: "first line only, CR stripped: compose reads .env line-by-line"; \
-		ROUTER_PW=$$(head -n 1 "$(ROUTER_PW_FILE)" | tr -d '\r'); \
-		[ -z "$$ROUTER_PW" ] || printf 'LINEWATCH_ROUTER_PASSWORD=%s\n' "$$ROUTER_PW" >> .env.tmp; \
-	fi; \
-	mv .env.tmp .env; \
-	chmod 600 .env
-
-# The way back. It carries the record forward, not just the pre-move volume: the
-# volume is a week-old (or older) copy, and putting it back as-is would discard
-# every measurement taken natively since the move. The volume's own database is
-# archived first, so even this is reversible.
-rollback-to-container: ## ROLLBACK: stop + unload the native app, carry its database back into the volume, start the container
-	$(REQUIRE_DB)
-	$(REQUIRE_VOLUME)
-	@mkdir -p "$(BACKUP_DIR)"
-	$(SUBMAKE) --no-print-directory app-stop
-	$(call teardown_agent,$(APP_LABEL))
-	@STAMP=$$(date -u +%Y%m%dT%H%M%SZ); \
-	$(SUBMAKE) --no-print-directory db-backup SNAP="linewatch-rollback-$$STAMP.db" && \
-	$(SUBMAKE) --no-print-directory container-env && \
-	if docker compose run --rm --no-deps -T -v "$(VOLUME):/app/data" --entrypoint sh linewatch -c '[ -f $(VOLUME_DB) ]'; then \
-		$(SUBMAKE) --no-print-directory volume-backup SNAP="linewatch-volume-pre-rollback-$$STAMP.db"; \
-	fi && \
-	$(VOLUME_RUN) 'set -e; \
-		cat > /tmp/in.db; \
-		[ "$$(sqlite3 -readonly /tmp/in.db "pragma integrity_check")" = ok ] || { echo "  ✗ the native snapshot fails integrity_check on arrival"; exit 1; }; \
-		WANT=$$(sqlite3 -readonly /tmp/in.db "select count(*) from probe_sample"); \
-		rm -f $(VOLUME_DB) $(VOLUME_DB)-wal $(VOLUME_DB)-shm; \
-		sqlite3 /tmp/in.db ".backup $(VOLUME_DB)"; \
-		chown -R app:app /app/data; \
-		[ "$$(sqlite3 -readonly $(VOLUME_DB) "pragma integrity_check")" = ok ] || { echo "  ✗ the volume copy fails integrity_check"; exit 1; }; \
-		[ "$$(sqlite3 -readonly $(VOLUME_DB) "select count(*) from probe_sample")" = "$$WANT" ] || { echo "  ✗ row count mismatch"; exit 1; }; \
-		chown -R app:app /app/data; \
-		echo "  ✓ the volume now holds the native record ($$WANT probe_sample rows)"' < "$(BACKUP_DIR)/linewatch-rollback-$$STAMP.db" && \
-	docker compose up -d --force-recreate --remove-orphans
-	@printf "  waiting for /health… "
-	@for i in 1 2 3 4 5 6 7 8 9 10; do \
-		if curl -fsS http://127.0.0.1:7731/health >/dev/null 2>&1; then echo "ok"; exit 0; fi; \
-		sleep 2; \
-	done; \
-	echo "TIMED OUT — check: docker logs linewatch"; exit 1
-	@echo "✓ back in the container. The native app is unloaded and its plist removed; its database is still at $(LIVE_DB)."
-
 collector-setup: ## Generate the bearer token (if absent), render + load the native ping collector's LaunchAgent
 	@mkdir -p "$(TOKEN_DIR)"
 	@if [ ! -f "$(TOKEN_FILE)" ]; then \
@@ -631,19 +480,10 @@ collector-setup: ## Generate the bearer token (if absent), render + load the nat
 	else \
 		echo "  · token already exists at $(TOKEN_FILE)"; \
 	fi
-	@: "Retire the burned pre-2026-08-06 label first — otherwise its plist stays"; \
-	: "in ~/Library/LaunchAgents and a second probe races this one for the log."; \
-	UID_N=$$(id -u); \
-	if [ -f "$(LAUNCHAGENTS)/$(OLD_PLIST_LABEL).plist" ]; then \
-		launchctl bootout gui/$$UID_N/$(OLD_PLIST_LABEL) 2>/dev/null || true; \
-		rm -f "$(LAUNCHAGENTS)/$(OLD_PLIST_LABEL).plist"; \
-		echo "  ✓ retired burned label $(OLD_PLIST_LABEL)"; \
-	fi
 	$(call install_agent,$(PLIST_LABEL),$(COLLECTOR_LOG))
 
 collector-teardown: ## Unload and remove the collector's LaunchAgent (does not delete the token or spool)
 	$(call teardown_agent,$(PLIST_LABEL))
-	$(call teardown_agent,$(OLD_PLIST_LABEL))
 
 collector-logs: ## Tail the native collector's log (the previous generation is the same path + .1)
 	@touch "$(COLLECTOR_LOG)"

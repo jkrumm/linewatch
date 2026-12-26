@@ -12,12 +12,11 @@ import {
   type ServicePorts,
 } from './release-switch.js'
 
-const plistFor = (dir: string, sha: string | null) => `<dict>
+const plistFor = (dir: string, sha: string) => `<dict>
   <key>WorkingDirectory</key><string>${dir}</string>
   <key>EnvironmentVariables</key><dict>
-    <key>LINEWATCH_DB</key><string>/home/x/linewatch.db</string>${
-      sha === null ? '' : `\n    <key>LINEWATCH_SHA</key><string>${sha}</string>`
-    }
+    <key>LINEWATCH_DB</key><string>/home/x/linewatch.db</string>
+    <key>LINEWATCH_SHA</key><string>${sha}</string>
   </dict>
 </dict>`
 
@@ -140,11 +139,9 @@ describe('switchRelease', () => {
 })
 
 describe('plist reading', () => {
-  test('a plist from before releases has no sha', () => {
-    expect(targetOfPlist(plistFor('/src/linewatch', null))).toEqual({
-      dir: '/src/linewatch',
-      sha: null,
-    })
+  test('refuses a plist that names no sha', () => {
+    const plist = plistFor('/releases/old', 'old').replace('LINEWATCH_SHA', 'OTHER')
+    expect(() => targetOfPlist(plist)).toThrow('LINEWATCH_SHA')
   })
 
   test('the shipped template names what the deploy reads', () => {

@@ -118,7 +118,7 @@ const listenerPid = () =>
  * the target's directory and hold the record open, or it is an orphan or serves another database.
  */
 async function probe(target: ServeTarget, database: string): Promise<string | null> {
-  let body: { status?: unknown; version?: unknown; sha?: unknown }
+  let body: { status?: unknown; version?: unknown }
   try {
     const response = await fetch(HEALTH_URL, { signal: AbortSignal.timeout(2_000) })
     if (!response.ok) return `/health answered ${response.status}`
@@ -127,11 +127,8 @@ async function probe(target: ServeTarget, database: string): Promise<string | nu
     return `/health does not answer: ${err instanceof Error ? err.message : String(err)}`
   }
   if (body.status !== 'ok') return `/health status is ${String(body.status)}`
-  // `version` since the lifecycle took /health over; a release from before it answers `sha`, and a
-  // rollback to one has to read it still.
-  const served = body.version ?? body.sha
-  if (target.sha !== null && served !== target.sha) {
-    return `/health reports sha ${String(served)}, not ${target.sha}`
+  if (body.version !== target.sha) {
+    return `/health reports sha ${String(body.version)}, not ${target.sha}`
   }
   const pid = listenerPid()
   if (pid === '') return `nothing listens on :${PORT}`

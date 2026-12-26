@@ -67,9 +67,8 @@ export interface Config {
   sha: string | null
   /**
    * The interface the API binds. Loopback by default: the Caddy door is the only
-   * way in. The container needs
-   * `0.0.0.0` to be reachable through its published port — docker-compose.yml sets
-   * `LINEWATCH_HOST` for exactly that, and the native job must never inherit it.
+   * way in, and the launchd
+   * job must never widen it.
    */
   host: string
   port: number

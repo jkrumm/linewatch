@@ -1,6 +1,6 @@
 # Router spike — VX800v OID discovery
 
-Reverse-engineering spike against the home router (2026-07-30), folded in from a scratch dir. The scripts that produced these findings are alongside in `router-spike/` (`discover.ts`, `vx800v.ts`); they are reference material, not part of the build.
+Reverse-engineering spike against the home router (2026-07-30), folded in from a scratch dir. The scripts that produced these findings (`discover.ts`, `vx800v.ts`) spoke the old transport and are no longer in the tree; git history has them under `docs/router-spike/` (up to commit `2010670`).
 
 
 Produced by `discover.ts` against the live unit on 2026-07-30, ~14:35–15:05 local.
@@ -25,7 +25,7 @@ returned all 8 instances identically.
 
 **`getGDPRParm` intermittently returns 200 with no RSA params at all** (not just 406). Two
 separate runs of the original spike died on `t.match(...)![1]` for this reason while plain
-curl succeeded seconds later. It recovers on retry — `discover.ts` retries 6× with linear
+curl succeeded seconds later. It recovers on retry — `discover.ts` retried 6× with linear
 backoff. This is device flakiness, not a protocol error; a poller without this retry will
 look broken every few runs.
 
@@ -35,8 +35,8 @@ above cannot distinguish from the flakiness it describes) and serves the data mo
 `https://` with a self-signed certificate. The AES layer moved from CBC (16-char key/IV) to
 GCM (16-byte key, 12-byte IV, a separate `tag=` field in the request; the response is
 `base64(ciphertext)` + `base64(tag)` concatenated). The RSA/seq/TokenID parts are unchanged.
-`src/services/router/envelope.ts` holds the AES side; `docs/router-spike/` still shows the
-old CBC-over-HTTP spike as it was measured.
+`src/services/router/envelope.ts` holds the AES side; the old CBC-over-HTTP spike is in git
+history.
 
 ## Status fields that lie on this firmware
 
@@ -133,7 +133,7 @@ Select the live instance by `connStatusV4 != 'Disconnected'` rather than by inde
 is firmware layout, not a contract.
 
 **`DEV2_ADT_WAN` leaks `PPPUserName` and `PPPPassword` in cleartext**, plus `serialNumber`
-and `X_TP_SerialNumber`. `discover.ts` redacts by key pattern before anything is written to
+and `X_TP_SerialNumber`. `discover.ts` redacted by key pattern before anything was written to
 disk; the poller needs the same denylist, applied at parse time, before logging or
 persisting. Verified: a canary grep proved the pattern *can* find the real password, then
 found 0 occurrences in the dump. Do not accept an unvalidated all-clear here.

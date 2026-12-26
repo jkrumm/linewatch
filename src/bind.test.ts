@@ -5,8 +5,7 @@ import { ACTION_TIMEOUT_MS } from '../collector/watchdog-io.js'
 
 /**
  * The API must bind loopback unless told otherwise. Bun and Elysia default to every
- * interface, and a native process — unlike the container, whose port compose publishes
- * on 127.0.0.1 — has nothing between it and the LAN. Reads are open on the tailnet, so an all-interfaces bind would put them in front of the whole LAN.
+ * interface, and a native process has nothing between it and the LAN. Reads are open on the tailnet, so an all-interfaces bind would put them in front of the whole LAN.
  * A source test on `index.ts`, because `.listen()` cannot run under `bun test`.
  */
 describe('listen address', () => {
@@ -28,9 +27,7 @@ describe('listen address', () => {
     expect(source).toContain(`idleTimeout: ${ACTION_TIMEOUT_MS / 1000}`)
   })
 
-  test('only the container opts into every interface', () => {
-    const compose = readFileSync(join(import.meta.dir, '..', 'docker-compose.yml'), 'utf8')
-    expect(compose).toMatch(/LINEWATCH_HOST:\s*'0\.0\.0\.0'/)
+  test('the launchd plist does not widen the bind', () => {
     const plist = readFileSync(
       join(import.meta.dir, '..', 'collector', 'com.jkrumm.linewatch-app.plist.template'),
       'utf8',

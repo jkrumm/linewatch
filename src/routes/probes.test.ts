@@ -25,8 +25,7 @@ const HOME_GW = '192.168.1.1'
 
 // Set before the route module is pulled in, because src/config.ts and
 // src/db/client.ts read the environment at import time. `:memory:` keeps the
-// test off any real database — the production one lives in a Docker volume the
-// host cannot open at all (docs/storage.md).
+// test off any real database, the production record included (docs/storage.md).
 process.env['LINEWATCH_DB'] = ':memory:'
 process.env['LINEWATCH_TOKEN'] = TOKEN
 process.env['LINEWATCH_HOME_GATEWAY'] = HOME_GW

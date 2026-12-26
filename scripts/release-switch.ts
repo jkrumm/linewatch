@@ -8,8 +8,7 @@
 /** What a plist says should be serving: where the process runs, and the sha `/health` must report. */
 export interface ServeTarget {
   dir: string
-  /** Null for a plist rendered before releases existed: its `/health` reports no sha. */
-  sha: string | null
+  sha: string
 }
 
 export interface ServicePorts {
@@ -50,7 +49,9 @@ function plistString(plist: string, key: string): string | null {
 export function targetOfPlist(plist: string): ServeTarget {
   const dir = plistString(plist, 'WorkingDirectory')
   if (dir === null) throw new Error('the plist names no WorkingDirectory')
-  return { dir, sha: plistString(plist, 'LINEWATCH_SHA') }
+  const sha = plistString(plist, 'LINEWATCH_SHA')
+  if (sha === null) throw new Error('the plist names no LINEWATCH_SHA')
+  return { dir, sha }
 }
 
 export function databaseOfPlist(plist: string): string {

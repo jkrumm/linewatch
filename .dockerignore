@@ -1,9 +1,0 @@
-# Governs the repo-root build context (this Dockerfile's `context: .`).
-node_modules
-collector
-.git
-data
-docs
-*.log
-.env
-.env.example

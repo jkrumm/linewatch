@@ -21,7 +21,7 @@ export const healthRoute = (respond: () => Response) =>
         tags: ['System'],
         summary: 'Liveness probe',
         description:
-          "Returns `{ status, version, reasons }`: 200 with `ok` or `degraded`, 503 with `draining` once the process was told to stop. `version` is the commit the running release was built from (`make deploy`, `make version`), `unknown` outside a release. No auth required. Also used by the rollback container's healthcheck.",
+          'Returns `{ status, version, reasons }`: 200 with `ok` or `degraded`, 503 with `draining` once the process was told to stop. `version` is the commit the running release was built from (`make deploy`, `make version`), `unknown` outside a release. No auth required.',
       },
     },
     () => respond(),

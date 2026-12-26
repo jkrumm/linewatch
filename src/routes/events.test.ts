@@ -12,8 +12,8 @@ import { Elysia } from 'elysia'
  */
 
 // Set before the route module is pulled in: src/config.ts and src/db/client.ts
-// read the environment at import time, and the production database lives in a
-// Docker volume the host cannot open at all (docs/storage.md).
+// read the environment at import time, and a test must never reach
+// the production database (docs/storage.md).
 process.env['LINEWATCH_DB'] = ':memory:'
 process.env['LINEWATCH_TOKEN'] ??= 'test-token-not-the-real-one-padded'
 

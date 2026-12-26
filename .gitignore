@@ -10,7 +10,7 @@ data
 # Throwaway database for a native `bun run dev` / `bun run start`. Never the
 # record — that lives at ~/.local/share/linewatch/linewatch.db.
 .dev-data
-# `make db-backup` snapshots, restore archives and the db-move working files.
+# `make db-backup` snapshots and restore archives.
 backups
 collector/spool.jsonl
 # The watchdog's two spools. Separate from each other because they drain over
@@ -26,7 +26,7 @@ collector/watchdog-notify.jsonl
 # stale copy of the whole codebase.
 .recover
 
-# Carries the real bearer token (rendered by `make container-env`) — never commit it.
+# Never commit an environment file.
 .env
 
 # Wave evidence: raw screenshots stay local, the index in docs/waves/evidence/*.md is committed.

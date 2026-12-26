@@ -51,11 +51,8 @@ checks sample freshness for that reason and its tests pin it.
 — and it must never again be opened from inside a container alongside a host
 process.** That pairing corrupted it on 2026-07-30. Read it with `make db-counts` /
 `make db-shell`; take snapshots with `make db-backup`.
-[`docs/storage.md`](docs/storage.md) has the rule, the corruption, the backup and
-restore targets, the 2026-11-14 move out of the `linewatch-data` volume, and
-`make rollback-to-container`. The volume stays untouched until 2026-11-21 as the
-rollback; `docker-compose.yml` and the `Dockerfile` exist for that and for nothing
-else — nothing on the mini starts the container.
+[`docs/storage.md`](docs/storage.md) has the rule, the corruption, and the backup
+and restore targets. The old `linewatch-data` Docker volume is the owner's to remove.
 
 ## Conventions
 
@@ -73,9 +70,6 @@ installs first, but a script run on its own needs `bun install` at the root, or 
 macOS `ping` output fixtures — including the 100%-loss case, where `ping` **exits
 non-zero and prints no round-trip summary line**. That is a valid measurement,
 not an error; never gate on the exit code.
-
-The only container left is the rollback one: drive it via `make`, never raw `docker`
-(the global docker-makefile rule, and a hook enforces it).
 
 ## Deploy
 

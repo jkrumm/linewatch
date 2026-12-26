@@ -32,13 +32,12 @@ phase 5's numbers. An audit that arms is an audit that has stopped being one.
 
 ```bash
 for p in collector:com.jkrumm.linewatch-collector-agent heartbeat:com.jkrumm.linewatch-heartbeat watchdog:com.jkrumm.linewatch-watchdog; do n=${p%%:*}; l=${p#*:}; printf "%-10s %-40s " "$n" "$l"; out=$(launchctl print gui/$(id -u)/$l 2>/dev/null | grep -E "state = |runs = |last exit" | tr -d ' \t' | tr '\n' ' '); echo "${out:-NOT LOADED}"; done
-docker ps --filter name=linewatch --format '{{.Names}}\t{{.Status}}'
 curl -s --max-time 3 http://localhost:7731/health
 ```
 
 `heartbeat` reads `state = notrunning` between fires and that is correct — it is
 a one-shot on a 60 s `StartInterval`. `collector` and `watchdog` must both read
-running.
+running. The API is the `com.jkrumm.linewatch-app` job; `/health` answers for it.
 
 **Then account for every restart, because `runs` alone cannot.** The watchdog is
 `KeepAlive` and its tick loop catches its own errors, so a restart means it died
@@ -62,7 +61,7 @@ for ts, reason, up in exits: print(f"  exit  {ts}  after {up}s — {reason}")
 PY
 ```
 
-- **CRITICAL**: watchdog or collector not running; container not up; `/health` silent.
+- **CRITICAL**: watchdog or collector not running; `/health` silent.
 - **WARN**: more than one `watchdog.start` in the window, or any exit whose
   reason is not `SIGTERM`/`SIGINT` (those are `make watchdog-teardown` and
   launchd's own stop path).

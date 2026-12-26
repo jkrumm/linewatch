@@ -20,7 +20,7 @@ const SampleInput = z.object({
   avgMs: z.number().nullable(),
   jitterMs: z.number().nullable(),
   samples: z.array(z.number()).nullable().optional(),
-  // Optional, not required: the native collector and the container deploy
+  // Optional, not required: the collector and the API deploy
   // independently, and collector/spool.jsonl can hold batches written before
   // these fields existed. A required field here would reject that replay and
   // lose real measurements — the exact hole the spool exists to prevent.

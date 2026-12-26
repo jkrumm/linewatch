@@ -307,7 +307,7 @@ export class RouterClient {
    * is stack 4, and using the interface's would address the wrong object.
    *
    * **The request body is never logged.** The login body on this same transport
-   * carries `Passwd: base64(password)`, and the container log is not a place
+   * carries `Passwd: base64(password)`, and the app log is not a place
    * that stays private. A "log the body on failure" helper added here later
    * would put the household credential into it the first time a login failed.
    */

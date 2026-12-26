@@ -41,12 +41,9 @@ describe('buildRouterConfig', () => {
     }
   })
 
-  it('enables the poller from LINEWATCH_ROUTER_PASSWORD — the only path that reaches the container', () => {
+  it('enables the poller from LINEWATCH_ROUTER_PASSWORD, with no password file', () => {
     const { env, cleanup } = withPasswordFile(null)
     try {
-      // Inside the image `homedir()` is /app and nothing is mounted at
-      // /app/.config, so the file branch can never fire there. `make env` puts
-      // the host file's contents into this variable via .env + compose env_file.
       const config = buildRouterConfig({ ...env, LINEWATCH_ROUTER_PASSWORD: 'secret-from-env' })
       expect(config.enabled).toBe(true)
       expect(config.password).toBe('secret-from-env')
@@ -56,7 +53,7 @@ describe('buildRouterConfig', () => {
     }
   })
 
-  it('trims the environment value — compose passes the .env line through verbatim', () => {
+  it('trims the environment value', () => {
     const { env, cleanup } = withPasswordFile(null)
     try {
       expect(buildRouterConfig({ ...env, LINEWATCH_ROUTER_PASSWORD: '  padded  ' }).password).toBe(

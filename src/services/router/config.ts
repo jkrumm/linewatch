@@ -11,13 +11,6 @@ import { Cron } from 'croner'
  * machine's secrets cache: monitoring must not stop working because a cache is
  * unseeded, the same rationale as `~/.config/linewatch/token`.
  *
- * In the container only the environment variable can win — `homedir()` there is
- * `/app` (the image's `app` user is created with `--home-dir /app`) and nothing
- * is mounted at `/app/.config`. `make env` closes that gap the way the bearer
- * token already does: it reads the host file and writes the value into `.env`,
- * which compose loads via `env_file`. That is the whole deployment path; there
- * is no bind mount of a credential into the image.
- *
  * Resolution never throws. A missing password disables the poller and leaves the
  * API serving — a monitoring service that refuses to boot because an optional
  * subsystem is unconfigured is worse than one that logs it and carries on. The

@@ -4,7 +4,7 @@ import { event } from '../db/schema.js'
 /**
  * Records that this process started, as a `config_change` event.
  *
- * Container downtime is otherwise invisible in the schema, and it is not a
+ * App downtime is otherwise invisible in the schema, and it is not a
  * hypothetical gap: the 07:10 → 08:17 hole on 2026-08-01 is six missed router
  * polls over 67 minutes, almost certainly a `make up` rebuild — it ends in a
  * boot poll and lines up with a commit — but nothing in the record separates it

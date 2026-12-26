@@ -287,8 +287,8 @@ export function startRouterPoller(): Cron | null {
   setTimeout(() => void pollScheduled(), FIRST_POLL_DELAY_MS)
   const cron = new Cron(routerConfig.pollCron, () => void pollScheduled())
   // Says out loud that the poller exists in *this* process. Its absence from the
-  // container log is what a deployment where the password never reached the
-  // image looks like, and that went unnoticed once already.
+  // app log is what a deployment where the password never reached the
+  // process looks like, and that went unnoticed once already.
   console.log(
     `[router] poller started — ${routerConfig.pollCron} (every ${routerConfig.pollIntervalMs / 1000}s) against ${routerConfig.baseUrl}, readings stale after ${routerConfig.staleAfterMs / 1000}s`,
   )

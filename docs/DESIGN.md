@@ -309,9 +309,8 @@ figure computed from `router_line_sample` blamed the router for the deploys.
 `note` carries poller telemetry, and only for polls that were not clean: a clean
 poll evidences itself in the rows it stored, and one note per poll would be 52k
 rows a year in the table the timeline reads. It is in the record rather than
-stdout because the log is bounded and truncated in place (and, under the container,
-`make up` ran `--force-recreate`, which destroyed the previous container's log) — so
-every failure-mode tally in this repo was bounded by time-since-last-deploy.
+stdout because the log is bounded and truncated in place, so a failure-mode tally
+read from it reaches back only as far as the log does.
 
 `router_wan_sample` — the WAN *connection*, one row per poll, between the
 carrier line and the IP interface. It exists because the 2026-08-01 outage could

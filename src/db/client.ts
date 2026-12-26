@@ -136,8 +136,8 @@ const sqlite = openSqlite(config.dbPath, { busyTimeoutMs: 5000, foreignKeys: fal
 export const db = drizzle(sqlite, { schema })
 
 // Resolve the migrations folder relative to this source file so it works
-// regardless of process cwd (native `bun run src/index.ts` vs the container's
-// `/app` working directory).
+// regardless of process cwd (the launchd job runs from a release directory,
+// `bun run src/index.ts` from a checkout).
 const migrationsFolder = join(moduleDir, '../../drizzle')
 
 function runMigrations(): void {

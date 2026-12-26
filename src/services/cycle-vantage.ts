@@ -8,8 +8,8 @@ export type LinkDuplex = 'full' | 'half'
 
 /**
  * What one probe cycle measured *through*, as reported by the collector. Every
- * field is nullable: the collector is native under launchd and the API is in
- * Docker, so they deploy independently and a field the running collector does
+ * field is nullable: the collector and the API are separate launchd
+ * jobs, so they deploy independently and a field the running collector does
  * not report yet must read as "unknown", never as a default.
  */
 export interface CycleVantage {

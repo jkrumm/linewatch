@@ -446,8 +446,7 @@ export class RouterPoller {
       }
 
       // Poll telemetry into the record, because stdout does not survive a
-      // deploy: `make up` runs --force-recreate, which destroys the previous
-      // container's json-file log, so every failure-reason tally in this repo
+      // deploy: the app log is bounded and truncated in place, so every failure-reason tally in this repo
       // was bounded by time-since-last-deploy — ten attempts, once. Only
       // non-complete polls are written. A clean poll already evidences itself
       // in the rows it stored, and one note per poll would be 52k rows a year

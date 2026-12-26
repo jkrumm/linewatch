@@ -264,7 +264,7 @@ describe('recordCycleVantage', () => {
   })
 
   test('null -> 1000 on linkMaxMbit is the collector gaining the field, not a NIC swap', () => {
-    // The collector is native under launchd and the API is in Docker, so the
+    // The collector and the API are separate launchd jobs, so the
     // day the collector starts reporting the ceiling every host would otherwise
     // emit a fabricated "the NIC changed" event on its very next cycle.
     const db = createTestDb()

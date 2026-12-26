@@ -138,7 +138,7 @@ export const routerRoutes = new Elysia().get(
       writeEnabled: z
         .boolean()
         .describe(
-          'Whether this process\'s executor is live, i.e. `LINEWATCH_ROUTER_WRITE=1`, a password *and* a running poller — whether the two action routes would do anything. Exposed so an automated caller can report "would reconnect, suppressed" truthfully rather than inferring the container\'s capability from its own environment — the watchdog runs natively under launchd and the executor lives in Docker, so the two configurations are genuinely separate.',
+          'Whether this process\'s executor is live, i.e. `LINEWATCH_ROUTER_WRITE=1`, a password *and* a running poller — whether the two action routes would do anything. Exposed so an automated caller can report "would reconnect, suppressed" truthfully rather than inferring the API\'s capability from its own environment — the watchdog and the executor run as separate launchd jobs, so the two configurations are genuinely separate.',
         ),
       disabledReason: z.string().nullable(),
       configWarning: z.string().nullable(),

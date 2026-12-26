@@ -14,3 +14,8 @@ signals:
   github:
     author: jkrumm
     since: 2026-11-07T06:30:00Z
+# oxfmt.config.ts is the formatter config `bun fmt` reads by name; no module imports it, so the deadcode probe reads it as unused.
+hygiene:
+  waive:
+    - key: deadcode:files
+      reason: oxfmt.config.ts is loaded by bun fmt by file name, not imported

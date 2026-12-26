@@ -370,6 +370,12 @@ export interface Ledger {
      * Past `exhaustAtS` that owes a human a page. Optional for the same reason.
      */
     reconnectUnsent?: boolean
+    /**
+     * Null while the watchdog's own vantage reads another uplink, then the first tick it
+     * read the home line again. Absent if it was never away. An unknown vantage changes
+     * nothing. `restartLadder` dates no fault before it.
+     */
+    backHomeAt?: number | null
   }
   actions: LedgerAction[]
   pending: {
@@ -1519,6 +1525,11 @@ function advance(input: LadderInput, decision: LadderDecision): Ledger {
     }
   }
 
+  if (input.self?.onHomeLine === 0) next.ladder.backHomeAt = null
+  else if (input.self?.onHomeLine === 1 && next.ladder.backHomeAt === null) {
+    next.ladder.backHomeAt = now
+  }
+
   // A pending action owns the ledger until `recordOutcome` closes it. Advancing
   // anything else here would be writing over a write-ahead entry that has not
   // been resolved, which is the one state the crash reconciliation depends on.
@@ -1667,7 +1678,9 @@ function foldStalePending(input: LadderInput): LadderInput {
  * written before the field existed and is left alone.
  *
  * T0 is the open WAN outage's start or now, never the gateway row's: that row opens the
- * moment the mini is on another uplink, and would count the time away as downtime.
+ * moment the mini is on another uplink, and would count the time away as downtime. A WAN
+ * row can open there too (the ingest does not ask which uplink measured), so T0 is never
+ * before the mini was back on the home line.
  */
 function restartLadder(input: LadderInput, outageClass: OutageClass): LadderInput {
   const { ledger, policy, now } = input
@@ -1676,7 +1689,10 @@ function restartLadder(input: LadderInput, outageClass: OutageClass): LadderInpu
   if (openedOn !== 'off_home_line' && openedOn !== 'no_evidence') return input
   if (!ESCALATABLE.has(outageClass) || input.heldTicks < policy.confirmTicks) return input
 
-  const t0 = input.record?.ongoingWanOutage?.startedAt ?? now
+  const { backHomeAt } = ledger.ladder
+  const wanStart = input.record?.ongoingWanOutage?.startedAt ?? now
+  // Null: the own probe has not read the home line since it was away, so nothing older counts.
+  const t0 = backHomeAt === null ? now : Math.max(wanStart, backHomeAt ?? wanStart)
   const ladder = {
     ...ledger.ladder,
     t0,

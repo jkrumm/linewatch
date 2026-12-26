@@ -499,6 +499,7 @@ removed during the same outage.
 | the record is stale, or fresh with no fresh WAN sample | its old cycle count could pass `insufficient_cycles` | the count is 0, so eight held ticks are needed |
 | the mini is on another uplink (`onHomeLine` 0) | the unreachable gateway was recorded as an external router restart | the gateway reads unknown; a null vantage still counts, as a real router reboot looks like that |
 | a ladder opened on `off_home_line` or `no_evidence`, then a confirmed WAN, gateway or carrier fault | the old T0 and class stayed: an hour away was paged as `down 3600s` and counted in the note | the ladder starts anew: class, T0, outage key, rung `observe`. T0 is the start of the open WAN outage, else now, never the gateway row's |
+| the same, with a WAN row opened on the other uplink and still open | that row dated the new ladder: no observe window, the time away counted | T0 is never before the first tick back on the home line (own vantage) |
 | the app refuses the connection at the action (a deploy, a crash) | `not_executed` in the action history, so `reconnect_min_interval` blocked for an hour | `releaseUnsent`: no action row, the latch increment back, the rung back to `observe`; the settle window stands and the reconnect is tried again after it |
 
 An app that stays dead leaves every reconnect unsent. Past 900 s that pages once per `escalationQuietS` with the blocker

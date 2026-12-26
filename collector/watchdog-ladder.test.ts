@@ -2824,6 +2824,34 @@ describe('a ladder that opened while the home line was not measured', () => {
     })
   })
 
+  test('a WAN row opened while away dates nothing before the mini was back', () => {
+    // Every anchor on the other uplink is lost, so the WAN row opens at T0 and never closes.
+    const ticks = walk({
+      untilS: HOUR_S + 400,
+      at: (atS, now) => {
+        if (atS < HOUR_S) {
+          const { record: stored, self: own } = away(now)
+          return {
+            record: {
+              ...stored!,
+              wanAnchors: ALL_WAN_DOWN,
+              ongoingWanOutage: { startedAt: T0, cycles: Math.floor(atS / 30) },
+            },
+            self: { ...own!, wanAnchors: ALL_WAN_DOWN },
+          }
+        }
+        return atS < HOUR_S + 240 ? wanDown(now, T0) : lineUp(now)
+      },
+    })
+    const start = T0 + HOUR_S * 1000
+    expect(actions(ticks)).toEqual([[HOUR_S + 180, 'reconnect']])
+    expect(ticks.find((tick) => tick.out.closed !== null)?.out.closed).toMatchObject({
+      outageKey: `wan:${start}`,
+      t0: start,
+      durationS: 240,
+    })
+  })
+
   test('a dead gateway after it pages 900s later, not at once, and is noted as itself', () => {
     const ticks = walk({
       untilS: HOUR_S + 1_100,

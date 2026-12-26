@@ -11,8 +11,8 @@ import type * as schema from '../db/schema.js'
  */
 interface OoklaResult {
   ping: { latency: number; jitter: number }
-  download: { bandwidth: number; bytes?: number; latency: { iqm: number } }
-  upload: { bandwidth: number; bytes?: number; latency: { iqm: number } }
+  download: { bandwidth: number; bytes?: number; latency?: { iqm?: number } }
+  upload: { bandwidth: number; bytes?: number; latency?: { iqm?: number } }
   packetLoss?: number
   isp: string
   interface: { externalIp: string }
@@ -78,8 +78,8 @@ export async function runOoklaSpeedtest(
         uploadMbps: parsed.upload.bandwidth * BYTES_PER_SEC_TO_MBPS,
         pingMs: parsed.ping.latency,
         jitterMs: parsed.ping.jitter,
-        latencyDownMs: parsed.download.latency.iqm,
-        latencyUpMs: parsed.upload.latency.iqm,
+        latencyDownMs: parsed.download.latency?.iqm ?? null,
+        latencyUpMs: parsed.upload.latency?.iqm ?? null,
         packetLoss: parsed.packetLoss ?? null,
         serverName: parsed.server.name,
         serverLocation: parsed.server.location,

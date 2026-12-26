@@ -31,7 +31,7 @@ describe('the composed app', () => {
   test('an unknown path answers a problem document and is logged once at warn, with a trace id', async () => {
     const telemetry = recordingTelemetry()
     try {
-      const unknown = await request('/nope')
+      const unknown = await request('/nope?secret-query=x')
       expect(unknown.status).toBe(404)
       expect(unknown.headers.get('content-type')).toBe('application/problem+json')
       expect(await unknown.json()).toMatchObject({ status: 404, type: 'not_found' })
@@ -41,8 +41,9 @@ describe('the composed app', () => {
       expect(record).toMatchObject({
         body: 'request refused',
         severityText: 'WARN',
-        attributes: { status: 404 },
+        attributes: { status: 404, method: 'GET', path: '/nope' },
       })
+      expect(JSON.stringify(record?.attributes)).not.toContain('secret-query')
       expect(record?.traceId).toHaveLength(32)
     } finally {
       telemetry.stop()

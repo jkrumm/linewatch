@@ -92,12 +92,17 @@ export function createApp(deps: { health: () => Response }) {
       )
       // Every error is logged once, with the request's trace id (none for /health and the loopback polls,
       // which get no span): a server error at error severity with its exception, a client's at warn with its
-      // status only (a validation error carries the request body).
-      .onError(({ error }) => {
+      // status, method and path only (a validation error carries the request body).
+      .onError(({ error, request }) => {
         const response = problemFromError(error, (cause) =>
           log.error('request failed', { error: cause }),
         )
-        if (response.status < 500) log.warn('request refused', { status: response.status })
+        if (response.status < 500) {
+          // The path only: an unmatched route has no span name, and a query string may carry anything.
+          const { method } = request
+          const { pathname: path } = new URL(request.url)
+          log.warn('request refused', { status: response.status, method, path })
+        }
         return response
       })
       .use(healthRoute(deps.health))

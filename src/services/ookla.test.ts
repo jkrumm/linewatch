@@ -39,6 +39,23 @@ describe('runOoklaSpeedtest', () => {
     expect(row?.downloadMbps).toBe(100)
   })
 
+  test('a result without loaded latency still counts, with the latency empty', async () => {
+    const result = {
+      ...RESULT,
+      download: { bandwidth: RESULT.download.bandwidth },
+      upload: { bandwidth: RESULT.upload.bandwidth },
+    }
+    const [row] = await run(fakeCli('no-latency', `echo '${JSON.stringify(result)}'`))
+    expect(row).toMatchObject({
+      ok: true,
+      error: null,
+      downloadMbps: 100,
+      uploadMbps: 20,
+      latencyDownMs: null,
+      latencyUpMs: null,
+    })
+  })
+
   test('a hung CLI is stopped at the deadline and recorded as a timeout', async () => {
     const rows = await run(fakeCli('hung', 'exec sleep 30'), 50)
     expect(rows).toHaveLength(1)

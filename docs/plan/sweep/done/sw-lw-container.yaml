@@ -1,7 +1,7 @@
 title: "The expired container rollback and the router spike leave the repo"
 kind: chore
 prio: 0
-after: [sw-lw-router-record, sw-lw-ladder]
+after: [ sw-lw-router-record, sw-lw-ladder ]
 paths:
   - "Makefile"
   - "Dockerfile"
@@ -9,6 +9,8 @@ paths:
   - "scripts"
   - "docs"
   - "src/bind.test.ts"
+issue: 11132
+outcome: done
 facts:
   why: |-
     The rollback window to the container closed on 2026-11-21, and its files say they exist only for it: about 550 lines in the Dockerfile, the compose file and a Makefile of 798 lines. The router spike (404 lines) speaks a transport the router no longer has.

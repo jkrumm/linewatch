@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { parseAirportInfo, runCommand, type WifiSampleInput } from './wifi.js'
+import { captureWifi, parseAirportInfo, runCommand, type WifiSampleInput } from './wifi.js'
 
 /**
  * Fixtures follow the structure of this Mac mini's real `system_profiler
@@ -208,52 +205,23 @@ describe('parseAirportInfo', () => {
 })
 
 /**
- * Runs the real `captureWifi` in a child process whose PATH puts stub
- * `system_profiler` and `ping` binaries ahead of the system ones — the same
- * device vantage.test.ts uses, and for the same reason: `Bun.spawn` resolves
- * against the PATH captured at startup, so mutating this process's PATH would
- * silently run the real commands and "pass" against live radio state.
+ * Runs `captureWifi` against canned stdout. Nothing is spawned: a child process
+ * per case once outran the test timeout on a loaded host.
  */
-async function withStubbedCommands(stubs: {
+function withStubbedCommands(stubs: {
   airport: string
-  airportExit?: number
   ping: string
-  pingExit?: number
   iface?: string
 }): Promise<WifiSampleInput | null> {
-  const dir = mkdtempSync(join(tmpdir(), 'linewatch-wifi-'))
-  try {
-    // Canned output goes in a file the stub cats rather than inline in the
-    // script — `printf '%s'` does not expand the escapes that come back from
-    // JSON.stringify, which would collapse these fixtures onto one line.
-    for (const [name, body, exit] of [
-      ['system_profiler', stubs.airport, stubs.airportExit ?? 0],
-      ['ping', stubs.ping, stubs.pingExit ?? 0],
-    ] as const) {
-      writeFileSync(join(dir, `${name}.out`), body)
-      writeFileSync(
-        join(dir, name),
-        `#!/bin/sh\ncat ${JSON.stringify(join(dir, `${name}.out`))}\nexit ${exit}\n`,
-      )
-      chmodSync(join(dir, name), 0o755)
-    }
-    const script = join(dir, 'capture.ts')
-    writeFileSync(
-      script,
-      `import { captureWifi } from ${JSON.stringify(join(import.meta.dir, 'wifi.ts'))}\n` +
-        `console.log(JSON.stringify(await captureWifi({ iface: ${JSON.stringify(stubs.iface ?? 'en1')}, pingTarget: '1.1.1.1', timeoutMs: 5000 })))\n`,
-    )
-    const proc = Bun.spawn(['bun', 'run', script], {
-      stdout: 'pipe',
-      stderr: 'ignore',
-      env: { ...process.env, PATH: `${dir}:${process.env['PATH'] ?? ''}` },
-    })
-    const out = await new Response(proc.stdout).text()
-    await proc.exited
-    return JSON.parse(out) as WifiSampleInput | null
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  return captureWifi({
+    iface: stubs.iface ?? 'en1',
+    pingTarget: '1.1.1.1',
+    run: async ([command]) => {
+      if (command === 'system_profiler') return stubs.airport
+      if (command === 'ping') return stubs.ping
+      throw new Error(`unexpected command: ${command}`)
+    },
+  })
 }
 
 describe('captureWifi', () => {
@@ -296,11 +264,10 @@ Request timeout for icmp_seq 1
     })
   })
 
-  test('100% loss is a measurement, not a failure — the exit code is never consulted', async () => {
+  test('100% loss is a measurement, not a failure', async () => {
     const sample = await withStubbedCommands({
       airport: AIRPORT_CONNECTED,
       ping: PING_TOTAL_LOSS,
-      pingExit: 2,
     })
     expect(sample?.lossPct).toBe(100)
     // Null, not 0: no reply was timed, so there is no round trip to report.
@@ -313,9 +280,7 @@ Request timeout for icmp_seq 1
   test('both commands failing produces no sample at all, rather than a row of nulls', async () => {
     // A row of nulls has to keep meaning "we looked at the radio and learned
     // nothing". "Neither command ran" is a different statement and gets no row.
-    expect(
-      await withStubbedCommands({ airport: '', airportExit: 1, ping: '', pingExit: 1 }),
-    ).toBeNull()
+    expect(await withStubbedCommands({ airport: '', ping: '' })).toBeNull()
   })
 
   test('a radio block describing another interface is dropped, not merged', async () => {
@@ -355,7 +320,8 @@ describe('runCommand', () => {
     expect(events).toEqual(['wifi.command_timeout'])
   })
 
-  test('returns the stdout of a command that finishes in time', async () => {
-    expect(await runCommand(['sh', '-c', 'echo hello'], 5000, () => {})).toBe('hello\n')
+  // `ping` exits non-zero on 100% loss, so the exit code is never consulted.
+  test('returns the stdout of a command that finishes in time, whatever its exit code', async () => {
+    expect(await runCommand(['sh', '-c', 'echo hello; exit 2'], 5000, () => {})).toBe('hello\n')
   })
 })

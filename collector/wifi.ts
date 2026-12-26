@@ -260,6 +260,8 @@ export interface CaptureWifiOptions {
   timeoutMs?: number
   /** Structured logging hook (probe.ts passes its own `log`). */
   report?: (event: string, fields?: Record<string, unknown>) => void
+  /** Runs one command for its stdout. Tests inject it so no process is spawned. */
+  run?: typeof runCommand
 }
 
 const DEFAULT_TIMEOUT_MS = 8000
@@ -283,15 +285,16 @@ const DEFAULT_TIMEOUT_MS = 8000
 export async function captureWifi(options: CaptureWifiOptions): Promise<WifiSampleInput | null> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const report = options.report ?? (() => {})
+  const run = options.run ?? runCommand
 
   // Concurrent: the ~4.8 s `system_profiler` is the whole cost, and the ping
   // must not be serialised behind it.
   const [airportOut, pingOut] = await Promise.all([
-    runCommand(['system_profiler', 'SPAirPortDataType'], timeoutMs, report),
+    run(['system_profiler', 'SPAirPortDataType'], timeoutMs, report),
     // `-b <iface>` binds the probe to the radio; `-c 5 -i 0.2` is one second of
     // sampling, a twentieth of what a probe target gets — this is a spot check
     // on an alternate path, not a second uptime record.
-    runCommand(
+    run(
       // `-n`: numeric output, so no reverse lookup runs inside the ping.
       ['ping', '-n', '-c', '5', '-i', '0.2', '-W', '1000', '-b', options.iface, options.pingTarget],
       timeoutMs,

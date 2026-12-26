@@ -9,8 +9,8 @@ decision function are built and tested. The runner ran in shadow mode from
 since 2026-11-22 (`LINEWATCH_WATCHDOG_ARMED` and `LINEWATCH_WATCHDOG_REBOOT` in the
 plist). A rung that fires is a real action; the arming numbers are in §6.
 
-**All times are UTC, which is how they are stored.** The container sets no `TZ`,
-so SQLite's `localtime` renders UTC too. Local wall clock is CEST = UTC+2.
+**All times are UTC, which is how they are stored.** The measurements here were
+read inside the container of the time, which set no `TZ`, so SQLite's `localtime` rendered UTC too. Local wall clock is CEST = UTC+2.
 
 ---
 
@@ -299,7 +299,7 @@ These are why the switches exist. Ordered by what they cost.
 | 4 | **The watchdog acts while a human is troubleshooting.** One admin session; every login force-evicts the holder | You *cannot* detect a human on this router — the poller's 2-on/2-off pattern runs unbroken all night with nobody present. So an explicit quiet period instead: stand down 30 min after any `intervention` event, announce-then-wait before a reboot, and never reboot without a successful poll in the last 60 s |
 | 5 | **Acting when the mini is not on the home line**, the nasty variant being a travel router on the same 192.168.1.0/24 with the same gateway address | `onHomeLine === 1` from *both* sources, `pathClass === 'ethernet'`, matching gateway addresses, and positive link-sampler coverage — absence of a recorded transition is not evidence of stability |
 | 6 | **Each firing destroys the evidence that diagnosed the last incident.** A reboot resets showtime, zeroes every byte counter and empties the host table — precisely what solved 08-01 | A full pre-action snapshot is a hard precondition, and its values go into the intervention `detail`. If the snapshot fails, do not act: you cannot write to a control path you cannot read |
-| 7 | **The control path is unreliable exactly when needed** — 45.6% per-attempt, p90 spacing 40 min. At 10:20 on 08-01, the one moment it mattered, the login failed | Single ownership: the action lives in the container, so exactly one `RouterClient` exists. Treat an un-acked action as fired |
+| 7 | **The control path is unreliable exactly when needed** — 45.6% per-attempt, p90 spacing 40 min. At 10:20 on 08-01, the one moment it mattered, the login failed | Single ownership: the action lives in the API process, so exactly one `RouterClient` exists. Treat an un-acked action as fired |
 | 8 | **The reconnect rung reproduces the fault it is meant to clear** | §3. Not shipped armed; requires evidence a reconnect has *ever* helped |
 | 9 | **The router password reaching a native process by the wrong route hangs it or leaks it.** `op` hangs on a headless mini; the plist's environment is readable; the login body carries a reversible password | Read `~/.config/linewatch/router-password` directly. Never `op`, never `secrets-run`, never the plist, never argv. No request-body logging on the action path, ever |
 | 10 | **Rate limits in host local time against a UTC database** | All budget arithmetic in epoch ms against fixed durations. Never calendar days, never local hours — the host is CEST and everything stored is UTC, so "2 per day" via `date +%F` rolls over at 22:00 UTC |

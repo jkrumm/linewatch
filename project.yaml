@@ -19,3 +19,7 @@ hygiene:
   waive:
     - key: deadcode:files
       reason: oxfmt.config.ts is loaded by bun fmt by file name, not imported
+# `remote: true`: each passes in the step image on a step host, so it may leave the mini (software-factory docs/project.md).
+steps:
+  check: { make: check, remote: true }
+  test: { make: test, remote: true }

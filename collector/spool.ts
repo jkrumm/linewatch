@@ -26,7 +26,7 @@ import {
 import { dirname } from 'node:path'
 
 export const SPOOL_MAX_LINES = 50_000
-export const REPLAY_PER_CYCLE = 200
+const REPLAY_PER_CYCLE = 200
 
 /** `status` is the HTTP status, absent when there was no response (network, timeout). */
 export interface PostResult {
